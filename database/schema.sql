@@ -97,3 +97,60 @@ CREATE TABLE IF NOT EXISTS bookings (
     INDEX idx_booking_seat (seat_id),
     INDEX idx_booking_status (booking_status)
 ) ENGINE=InnoDB;
+
+-- =====================================================
+-- SPRINT 2
+-- =====================================================
+
+-- TABLE 5: WAITING LIST ENTRIES (PB-09 Digital Waiting List)
+-- One row each time a student joins a cafeteria's waiting list.
+-- Queue order is first in, first out: lower entry_id = earlier.
+
+CREATE TABLE IF NOT EXISTS waiting_list_entries (
+    entry_id INT AUTO_INCREMENT PRIMARY KEY,
+    user_id INT NOT NULL,
+    cafeteria_id INT NOT NULL,
+
+    entry_status ENUM(
+        'waiting',
+        'offered',
+        'claimed',
+        'expired',
+        'cancelled'
+    ) NOT NULL DEFAULT 'waiting',
+
+    offered_seat_id INT DEFAULT NULL,
+    offer_expires_at DATETIME DEFAULT NULL,
+    booking_id INT DEFAULT NULL,
+
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        ON UPDATE CURRENT_TIMESTAMP,
+
+    CONSTRAINT fk_waitlist_user
+        FOREIGN KEY (user_id)
+        REFERENCES users(user_id)
+        ON DELETE RESTRICT
+        ON UPDATE CASCADE,
+
+    CONSTRAINT fk_waitlist_cafeteria
+        FOREIGN KEY (cafeteria_id)
+        REFERENCES cafeterias(cafeteria_id)
+        ON DELETE RESTRICT
+        ON UPDATE CASCADE,
+
+    CONSTRAINT fk_waitlist_seat
+        FOREIGN KEY (offered_seat_id)
+        REFERENCES seats(seat_id)
+        ON DELETE SET NULL
+        ON UPDATE CASCADE,
+
+    CONSTRAINT fk_waitlist_booking
+        FOREIGN KEY (booking_id)
+        REFERENCES bookings(booking_id)
+        ON DELETE SET NULL
+        ON UPDATE CASCADE,
+
+    INDEX idx_waitlist_queue (cafeteria_id, entry_status, entry_id),
+    INDEX idx_waitlist_user (user_id, entry_status)
+) ENGINE=InnoDB;
