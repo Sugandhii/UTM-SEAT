@@ -10,6 +10,7 @@ console.log('DB PASSWORD EXISTS:', !!process.env.DB_PASSWORD);
 const db = require('./config/db');
 const seatRoutes = require('./routes/seatRoutes');
 const bookingRoutes = require('./routes/bookingRoutes');
+const waitlistRoutes = require('./routes/waitlistRoutes');
 
 const app = express();
 
@@ -19,6 +20,7 @@ app.use(express.json());
 // Seat Management (Muhammad Izdihar)
 app.use('/api', seatRoutes);
 app.use('/api/bookings', bookingRoutes);
+app.use('/api/waitlist', waitlistRoutes);
 
 // untuk test backend
 app.get('/', (req, res) => {
