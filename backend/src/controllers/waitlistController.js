@@ -27,6 +27,43 @@ async function joinWaitlist(req, res) {
     }
 }
 
+// GET /api/waitlist/me?user_id=1
+async function getMyEntry(req, res) {
+    try {
+        const userId = getCurrentUserId(req);
+
+        const entry = await waitlistService.getMyEntry(userId);
+
+        res.status(200).json({
+            success: true,
+            data: entry
+        });
+    } catch (error) {
+        sendError(res, error, 'Failed to retrieve your waiting list entry.');
+    }
+}
+
+// POST /api/waitlist/:entryId/leave
+// Body: { "user_id": 1 }
+async function leaveWaitlist(req, res) {
+    try {
+        const userId = getCurrentUserId(req);
+        const entryId = parseId(req.params.entryId, 'entryId');
+
+        const entry = await waitlistService.leaveWaitlist({ entryId, userId });
+
+        res.status(200).json({
+            success: true,
+            message: 'You left the waiting list.',
+            data: entry
+        });
+    } catch (error) {
+        sendError(res, error, 'Failed to leave the waiting list.');
+    }
+}
+
 module.exports = {
-    joinWaitlist
+    joinWaitlist,
+    getMyEntry,
+    leaveWaitlist
 };

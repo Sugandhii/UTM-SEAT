@@ -183,7 +183,71 @@ async function joinWaitlist({ userId, cafeteriaId }) {
     });
 }
 
+// -----------------------------------------------------
+// 2. MY WAITING LIST ENTRY + QUEUE POSITION  (FR-23)
+// -----------------------------------------------------
+async function getMyEntry(userId) {
+    const [rows] = await db.execute(
+        `SELECT entry_id FROM waiting_list_entries
+         WHERE user_id = ? AND entry_status IN ('waiting', 'offered')
+         ORDER BY entry_id DESC
+         LIMIT 1`,
+        [userId]
+    );
+
+    if (rows.length === 0) {
+        return null;
+    }
+
+    const entry = await findEntryById(rows[0].entry_id);
+    return formatEntry(entry);
+}
+
+// -----------------------------------------------------
+// 3. LEAVE THE WAITING LIST
+// -----------------------------------------------------
+async function leaveWaitlist({ entryId, userId }) {
+    return withTransaction(async (connection) => {
+        const [rows] = await connection.execute(
+            `SELECT entry_id, user_id, entry_status
+             FROM waiting_list_entries
+             WHERE entry_id = ?
+             FOR UPDATE`,
+            [entryId]
+        );
+
+        const entry = rows[0];
+
+        if (!entry) {
+            throw new HttpError(404, 'ENTRY_NOT_FOUND', 'Waiting list entry not found.');
+        }
+
+        if (entry.user_id !== userId) {
+            throw new HttpError(403, 'NOT_YOUR_ENTRY', 'This waiting list entry belongs to another user.');
+        }
+
+        if (!['waiting', 'offered'].includes(entry.entry_status)) {
+            throw new HttpError(
+                409,
+                'INVALID_ENTRY_STATUS',
+                `You are no longer in the waiting list. Current status: ${entry.entry_status}.`
+            );
+        }
+
+        await connection.execute(
+            `UPDATE waiting_list_entries
+             SET entry_status = 'cancelled'
+             WHERE entry_id = ?`,
+            [entryId]
+        );
+
+        return findEntryById(entryId, connection);
+    });
+}
+
 module.exports = {
     countAvailableSeats,
-    joinWaitlist
+    joinWaitlist,
+    getMyEntry,
+    leaveWaitlist
 };
