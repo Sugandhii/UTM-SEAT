@@ -14,6 +14,9 @@ const app = express();
 app.use(cors());
 app.use(express.json());
 
+const adminCafeteriaRoutes = require('./routes/adminCafeterias');
+app.use('/api/admin/cafeterias', adminCafeteriaRoutes);
+
 // untuk test backend
 app.get('/', (req, res) => {
     res.send('UTM SE&AT Backend is running!');
