@@ -12,11 +12,37 @@ let nextId = 4;
 let selectedId = 1;
 let editingId = null;
 
-let cafes = [
-  { id: 1, name: "Cafe Kolej Tun Fatimah", location: "Kolej Tun Fatimah", hours: "7:00 AM - 10:00 PM", status: "Open", seats: generateSeats(80, 52) },
-  { id: 2, name: "Cafe Kolej Tun Razak", location: "Kolej Tun Razak", hours: "7:00 AM - 9:00 PM", status: "Open", seats: generateSeats(60, 51) },
-  { id: 3, name: "Cafe Fakulti Komputeran", location: "Fakulti Komputeran", hours: "8:00 AM - 5:00 PM", status: "Closed", seats: generateSeats(40, 0) },
-];
+const API_URL = "http://localhost:3000/api/admin/cafeterias";
+let cafes = [];
+
+async function loadCafes() {
+  try {
+    const res = await fetch(API_URL);
+    const json = await res.json();
+    if (!json.success) throw new Error(json.message);
+
+    cafes = json.data.map(c => ({
+      id: c.cafeteria_id,
+      name: c.cafeteria_name,
+      location: c.description || "-",
+      hours: "Not set",
+      status: c.is_active ? "Open" : "Closed",
+      seats: c.seats.map(s => ({
+        id: s.seat_number,
+        state: s.seat_status === "unavailable" ? "maintenance" : s.seat_status,
+      })),
+    }));
+
+    selectedId = cafes.length ? cafes[0].id : null;
+    nextId = cafes.reduce((m, c) => Math.max(m, c.id), 0) + 1;
+    renderCafes();
+    renderSeats();
+  } catch (err) {
+    console.error(err);
+    document.getElementById("cafeList").innerHTML =
+      "<p>Cannot load cafeterias. Is the backend running?</p>";
+  }
+}
 
 const countState = (c, state) => c.seats.filter(s => s.state === state).length;
 
@@ -140,5 +166,4 @@ document.getElementById("cafeSelect").addEventListener("change", e => {
   renderSeats();
 });
 
-renderCafes();
-renderSeats();
+loadCafes();
