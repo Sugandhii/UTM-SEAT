@@ -7,26 +7,41 @@ const db = require('../config/db');
 const { HttpError } = require('../utils/httpError');
 const { releaseExpiredHolds } = require('./bookingService');
 
+// How long a student has to claim an offered seat.
+// Can be changed in .env (WAITLIST_OFFER_MINUTES=3).
+const WAITLIST_OFFER_MINUTES = Number(process.env.WAITLIST_OFFER_MINUTES) || 3;
+
 // -----------------------------------------------------
 // Helpers
 // -----------------------------------------------------
 
-// Number of seats a student could book right now in this cafeteria:
-// seat is 'available' and has no confirmed booking or unexpired hold.
+// SQL condition: the seat (alias s) is free right now. It is 'available',
+// has no confirmed booking or unexpired hold, and is not offered to a
+// student on the waiting list.
+const SEAT_IS_FREE = `
+    s.seat_status = 'available'
+    AND NOT EXISTS (
+        SELECT 1 FROM bookings b
+        WHERE b.seat_id = s.seat_id
+          AND (
+              b.booking_status = 'confirmed'
+              OR (b.booking_status = 'held' AND b.hold_expires_at > NOW())
+          )
+    )
+    AND NOT EXISTS (
+        SELECT 1 FROM waiting_list_entries w
+        WHERE w.offered_seat_id = s.seat_id
+          AND w.entry_status = 'offered'
+    )
+`;
+
+// Number of seats a student could book right now in this cafeteria.
 async function countAvailableSeats(cafeteriaId, connection = db) {
     const [rows] = await connection.execute(
         `SELECT COUNT(*) AS available
          FROM seats s
          WHERE s.cafeteria_id = ?
-           AND s.seat_status = 'available'
-           AND NOT EXISTS (
-               SELECT 1 FROM bookings b
-               WHERE b.seat_id = s.seat_id
-                 AND (
-                     b.booking_status = 'confirmed'
-                     OR (b.booking_status = 'held' AND b.hold_expires_at > NOW())
-                 )
-           )`,
+           AND ${SEAT_IS_FREE}`,
         [cafeteriaId]
     );
 
@@ -62,10 +77,14 @@ async function countWaiting(cafeteriaId, connection = db) {
 async function findEntryById(entryId, connection = db) {
     const [rows] = await connection.execute(
         `SELECT w.entry_id, w.user_id, w.cafeteria_id, c.cafeteria_name,
-                w.entry_status, w.offered_seat_id, w.offer_expires_at,
+                w.entry_status, w.offered_seat_id,
+                s.seat_number AS offered_seat_number,
+                w.offer_expires_at,
+                TIMESTAMPDIFF(SECOND, NOW(), w.offer_expires_at) AS offer_seconds_left,
                 w.booking_id, w.created_at, w.updated_at
          FROM waiting_list_entries w
          JOIN cafeterias c ON c.cafeteria_id = w.cafeteria_id
+         LEFT JOIN seats s ON s.seat_id = w.offered_seat_id
          WHERE w.entry_id = ?`,
         [entryId]
     );
@@ -84,14 +103,24 @@ async function formatEntry(entry, connection = db) {
         result.waiting_count = await countWaiting(entry.cafeteria_id, connection);
     }
 
+    // The countdown only matters while a seat is being offered.
+    if (entry.entry_status === 'offered') {
+        result.offer_seconds_left = Math.max(0, Number(entry.offer_seconds_left));
+    } else {
+        delete result.offer_seconds_left;
+    }
+
     return result;
 }
 
 // Runs the work inside one database transaction (all or nothing).
+// READ COMMITTED: every query sees the latest saved data, so two
+// requests that wait for the same locked seat never both offer it.
 async function withTransaction(work) {
     const connection = await db.getConnection();
 
     try {
+        await connection.query('SET TRANSACTION ISOLATION LEVEL READ COMMITTED');
         await connection.beginTransaction();
         const result = await work(connection);
         await connection.commit();
@@ -187,6 +216,9 @@ async function joinWaitlist({ userId, cafeteriaId }) {
 // 2. MY WAITING LIST ENTRY + QUEUE POSITION  (FR-23)
 // -----------------------------------------------------
 async function getMyEntry(userId) {
+    // Give out any free seats first, so the student sees a new offer.
+    await processWaitlist();
+
     const [rows] = await db.execute(
         `SELECT entry_id FROM waiting_list_entries
          WHERE user_id = ? AND entry_status IN ('waiting', 'offered')
@@ -245,9 +277,92 @@ async function leaveWaitlist({ entryId, userId }) {
     });
 }
 
+// -----------------------------------------------------
+// 4. OFFER FREE SEATS TO THE QUEUE  (FR-24)
+// -----------------------------------------------------
+//
+// Called whenever seats might have become free: when the seat map or
+// a student's queue status is loaded, and after a booking is cancelled.
+// Every free seat goes to the first student who is 'waiting' (FIFO).
+
+async function offerSeatsInCafeteria(cafeteriaId) {
+    return withTransaction(async (connection) => {
+        // Lock the cafeteria's available seats first. A student holding
+        // one of these seats at the same moment has to wait, and so does
+        // another offer process, so a seat is never given out twice.
+        const [seats] = await connection.execute(
+            `SELECT seat_id FROM seats
+             WHERE cafeteria_id = ? AND seat_status = 'available'
+             ORDER BY seat_id
+             FOR UPDATE`,
+            [cafeteriaId]
+        );
+
+        if (seats.length === 0) return 0;
+
+        // Of those, which are really free (no booking, no offer)?
+        const [freeSeats] = await connection.execute(
+            `SELECT s.seat_id
+             FROM seats s
+             WHERE s.cafeteria_id = ?
+               AND ${SEAT_IS_FREE}
+             ORDER BY s.seat_id`,
+            [cafeteriaId]
+        );
+
+        if (freeSeats.length === 0) return 0;
+
+        // First students in the queue, one for each free seat.
+        const [waiting] = await connection.execute(
+            `SELECT entry_id FROM waiting_list_entries
+             WHERE cafeteria_id = ? AND entry_status = 'waiting'
+             ORDER BY entry_id
+             LIMIT ${Number(freeSeats.length)}
+             FOR UPDATE`,
+            [cafeteriaId]
+        );
+
+        for (let i = 0; i < waiting.length; i += 1) {
+            await connection.execute(
+                `UPDATE waiting_list_entries
+                 SET entry_status = 'offered',
+                     offered_seat_id = ?,
+                     offer_expires_at = DATE_ADD(NOW(), INTERVAL ? MINUTE)
+                 WHERE entry_id = ?`,
+                [freeSeats[i].seat_id, WAITLIST_OFFER_MINUTES, waiting[i].entry_id]
+            );
+        }
+
+        return waiting.length;
+    });
+}
+
+// Runs the offer process for one cafeteria, or for every cafeteria
+// that has students waiting when no id is given.
+async function processWaitlist(cafeteriaId = null) {
+    await releaseExpiredHolds();
+
+    const [rows] = cafeteriaId
+        ? await db.execute(
+            `SELECT DISTINCT cafeteria_id FROM waiting_list_entries
+             WHERE entry_status = 'waiting' AND cafeteria_id = ?`,
+            [cafeteriaId]
+        )
+        : await db.execute(
+            `SELECT DISTINCT cafeteria_id FROM waiting_list_entries
+             WHERE entry_status = 'waiting'`
+        );
+
+    for (const row of rows) {
+        await offerSeatsInCafeteria(row.cafeteria_id);
+    }
+}
+
 module.exports = {
+    WAITLIST_OFFER_MINUTES,
     countAvailableSeats,
     joinWaitlist,
     getMyEntry,
-    leaveWaitlist
+    leaveWaitlist,
+    processWaitlist
 };

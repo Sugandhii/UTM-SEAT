@@ -153,6 +153,20 @@ async function holdSeat({ userId, seatId, latitude, longitude }) {
             throw new HttpError(409, 'SEAT_NOT_AVAILABLE', 'This seat is already held or booked.');
         }
 
+        // Rule: a seat offered to a student on the waiting list is
+        // reserved for that student only.
+        const [offers] = await connection.execute(
+            `SELECT entry_id FROM waiting_list_entries
+             WHERE offered_seat_id = ?
+               AND entry_status = 'offered'
+               AND user_id <> ?`,
+            [seatId, userId]
+        );
+
+        if (offers.length > 0) {
+            throw new HttpError(409, 'SEAT_NOT_AVAILABLE', 'This seat is reserved for a student on the waiting list.');
+        }
+
         // GPS check: throws if the student is outside the cafeteria.
         // Skipped when GEOFENCE_ENABLED=false in .env (development).
         const location = await verifyLocation({

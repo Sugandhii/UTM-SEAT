@@ -1,4 +1,5 @@
 const bookingService = require('../services/bookingService');
+const waitlistService = require('../services/waitlistService');
 const { sendError, parseId, parseCoordinate } = require('../utils/httpError');
 
 // -----------------------------------------------------
@@ -65,6 +66,9 @@ async function cancelBooking(req, res) {
         const bookingId = parseId(req.params.bookingId, 'bookingId');
 
         const booking = await bookingService.cancelBooking({ bookingId, userId });
+
+        // The seat is free again: offer it to the waiting list straight away.
+        await waitlistService.processWaitlist(booking.cafeteria_id);
 
         res.status(200).json({
             success: true,

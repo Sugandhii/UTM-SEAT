@@ -1,16 +1,18 @@
 const db = require('../config/db');
 const { HttpError } = require('../utils/httpError');
-const { releaseExpiredHolds } = require('./bookingService');
+const { processWaitlist } = require('./waitlistService');
 
 // Turns the raw database values into one status the app can show.
 //
 //   unavailable : admin marked the seat as not usable
 //   occupied    : a booking is confirmed (student is sitting there)
-//   held        : someone is holding it and has not confirmed yet
+//   held        : someone is holding it and has not confirmed yet,
+//                 or it is offered to a student on the waiting list
 //   available   : free to book
 function getDisplayStatus(row) {
     if (row.seat_status === 'unavailable') return 'unavailable';
     if (row.booking_status === 'confirmed') return 'occupied';
+    if (row.is_offered) return 'held';
     if (row.booking_status === 'held') return 'held';
     if (row.seat_status === 'occupied') return 'occupied';
     return 'available';
@@ -18,8 +20,9 @@ function getDisplayStatus(row) {
 
 // Get all seats of one cafeteria, with their status and a summary.
 async function getSeatsByCafeteria(cafeteriaId) {
-    // Free up holds whose time is over, so they show as available.
-    await releaseExpiredHolds();
+    // Free up expired holds and give free seats to the waiting list,
+    // so the map shows the real situation.
+    await processWaitlist(cafeteriaId);
 
     const [cafeterias] = await db.execute(
         `SELECT cafeteria_id, cafeteria_name
@@ -40,7 +43,12 @@ async function getSeatsByCafeteria(cafeteriaId) {
             s.seat_number,
             s.seat_status,
             b.booking_status,
-            TIMESTAMPDIFF(SECOND, NOW(), b.hold_expires_at) AS hold_seconds_left
+            TIMESTAMPDIFF(SECOND, NOW(), b.hold_expires_at) AS hold_seconds_left,
+            EXISTS (
+                SELECT 1 FROM waiting_list_entries w
+                WHERE w.offered_seat_id = s.seat_id
+                  AND w.entry_status = 'offered'
+            ) AS is_offered
          FROM seats s
          LEFT JOIN bookings b
             ON b.seat_id = s.seat_id
@@ -71,7 +79,7 @@ async function getSeatsByCafeteria(cafeteriaId) {
             status
         };
 
-        if (status === 'held') {
+        if (status === 'held' && row.booking_status === 'held') {
             seat.hold_seconds_left = Number(row.hold_seconds_left);
         }
 
