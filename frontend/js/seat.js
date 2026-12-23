@@ -94,6 +94,11 @@ function setupTestUser() {
             // ignore
         }
         clearMessages();
+
+        // Forget the previous student's booking before loading the new one
+        setActiveBooking(null);
+        setWaitlistEntry(null);
+
         await loadActiveBooking();
         await loadWaitlistEntry();
         await loadSeats();
@@ -554,6 +559,14 @@ async function cancelBooking() {
 async function loadActiveBooking() {
     try {
         const response = await api(`/bookings/active?user_id=${getCurrentUserId()}`);
+
+        // Seated before, no booking now, and the student did not check out:
+        // staff released the seat (FR-21).
+        const wasSeated = state.activeBooking?.booking_status === 'confirmed';
+        if (wasSeated && !response.data && !state.busy) {
+            showMessage(`Your session at seat ${state.activeBooking.seat_number} has ended. The seat was released by cafeteria staff.`, 'warning');
+        }
+
         setActiveBooking(response.data);
     } catch (error) {
         showMessage(error.message);
@@ -1012,6 +1025,7 @@ function startAutoRefresh() {
         if (document.hidden || state.busy) return;
         loadWaitlistEntry();
         loadSeats();
+        if (state.activeBooking) loadActiveBooking();
         if (state.activeBooking?.booking_status === 'confirmed') loadSession();
     }, REFRESH_INTERVAL_MS);
 

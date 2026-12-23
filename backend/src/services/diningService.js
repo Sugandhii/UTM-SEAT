@@ -303,6 +303,98 @@ async function checkout({ sessionId, userId }) {
     });
 }
 
+// =====================================================
+// STAFF / ADMIN  (FR-20, FR-21)
+// =====================================================
+
+// TEMPORARY: until login is ready, the admin is identified by user_id.
+// Only users with role 'admin' may use these functions.
+async function requireAdmin(userId) {
+    const [rows] = await db.execute(
+        'SELECT role FROM users WHERE user_id = ?',
+        [userId]
+    );
+
+    if (rows.length === 0 || rows[0].role !== 'admin') {
+        throw new HttpError(403, 'ADMIN_ONLY', 'Only administrators can do this.');
+    }
+}
+
+// -----------------------------------------------------
+// 4. OVERDUE SESSIONS FOR STAFF  (FR-20)
+// -----------------------------------------------------
+async function getOverdueSessions({ adminId, cafeteriaId = null }) {
+    await requireAdmin(adminId);
+    await markOverdueSessions();
+
+    const [rows] = await db.execute(
+        `SELECT
+            d.session_id,
+            d.cafeteria_id,
+            c.cafeteria_name,
+            d.seat_id,
+            s.seat_number,
+            d.user_id,
+            u.full_name,
+            u.student_id,
+            d.time_limit_minutes,
+            d.started_at,
+            d.ends_at,
+            d.overdue_at,
+            TIMESTAMPDIFF(MINUTE, d.overdue_at, NOW()) AS overdue_minutes
+         FROM dining_sessions d
+         JOIN cafeterias c ON c.cafeteria_id = d.cafeteria_id
+         JOIN seats s ON s.seat_id = d.seat_id
+         JOIN users u ON u.user_id = d.user_id
+         WHERE d.session_status = 'overdue'
+           AND (? IS NULL OR d.cafeteria_id = ?)
+         ORDER BY d.overdue_at`,
+        [cafeteriaId, cafeteriaId]
+    );
+
+    return rows.map((row) => ({
+        ...row,
+        overdue_minutes: Math.max(0, Number(row.overdue_minutes))
+    }));
+}
+
+// -----------------------------------------------------
+// 5. STAFF RELEASES A SEAT  (FR-21)
+// Staff confirm the seat is empty, then release it. Works for active
+// and overdue sessions (e.g. a student who left without checking out).
+// -----------------------------------------------------
+async function releaseSession({ sessionId, adminId }) {
+    await requireAdmin(adminId);
+
+    return withTransaction(async (connection) => {
+        const [rows] = await connection.execute(
+            `SELECT session_id, booking_id, user_id, seat_id, cafeteria_id, session_status
+             FROM dining_sessions
+             WHERE session_id = ?
+             FOR UPDATE`,
+            [sessionId]
+        );
+
+        const session = rows[0];
+
+        if (!session) {
+            throw new HttpError(404, 'SESSION_NOT_FOUND', 'Dining session not found.');
+        }
+
+        if (!['active', 'overdue'].includes(session.session_status)) {
+            throw new HttpError(
+                409,
+                'INVALID_SESSION_STATUS',
+                `This session has already ended. Current status: ${session.session_status}.`
+            );
+        }
+
+        await endSession(connection, session, { sessionStatus: 'released', releasedBy: adminId });
+
+        return formatSession(await findSessionById(sessionId, connection));
+    });
+}
+
 module.exports = {
     getCurrentPeakPeriod,
     getDiningSettings,
@@ -310,5 +402,7 @@ module.exports = {
     endSession,
     markOverdueSessions,
     getMySession,
-    checkout
+    checkout,
+    getOverdueSessions,
+    releaseSession
 };
