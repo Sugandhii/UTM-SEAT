@@ -253,3 +253,9 @@ body {
 .countdown.is-urgent {
     color: var(--seat-occupied);
 }
+
+/* ---------- Waiting list ---------- */
+#waitlistCard.is-offer {
+    outline: 3px solid var(--seat-available);
+    background: #f1faf4;
+}

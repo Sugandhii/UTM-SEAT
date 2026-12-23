@@ -21,6 +21,8 @@ const state = {
     activeBooking: null,     // the student's current held/confirmed booking
     waitlistEntry: null,     // the student's waiting list entry (waiting/offered)
     summary: null,           // seat counts of the chosen cafeteria
+    offerExpiresAt: null,    // time (ms) when the current seat offer ends
+    offerTimer: null,
     holdSeat: null,          // seat chosen in the popup
     holdExpiresAt: null,     // time (ms) when the current hold ends
     countdownTimer: null,
@@ -55,6 +57,7 @@ const el = {
     waitlistTitle: document.getElementById('waitlistTitle'),
     waitlistText: document.getElementById('waitlistText'),
     joinWaitlistBtn: document.getElementById('joinWaitlistBtn'),
+    claimOfferBtn: document.getElementById('claimOfferBtn'),
     leaveWaitlistBtn: document.getElementById('leaveWaitlistBtn')
 };
 
@@ -391,7 +394,9 @@ const STATUS_ICONS = {
 function renderSeats() {
     el.seatGrid.innerHTML = '';
 
-    const mySeatId = state.activeBooking ? state.activeBooking.seat_id : null;
+    // "Your seat": the seat you hold or use, or the one offered to you.
+    const offer = state.waitlistEntry?.entry_status === 'offered' ? state.waitlistEntry : null;
+    const mySeatId = state.activeBooking?.seat_id ?? offer?.offered_seat_id ?? null;
     const canPick = canBookHere() && !state.activeBooking;
 
     state.seats.forEach((seat) => {
@@ -640,8 +645,24 @@ async function loadWaitlistEntry() {
 }
 
 function setWaitlistEntry(entry) {
+    const wasOffered = state.waitlistEntry?.entry_status === 'offered';
     state.waitlistEntry = entry;
+
+    clearInterval(state.offerTimer);
+    state.offerTimer = null;
+
+    if (entry && entry.entry_status === 'offered') {
+        // Count down from what the server says, not the computer clock
+        state.offerExpiresAt = Date.now() + entry.offer_seconds_left * 1000;
+        state.offerTimer = setInterval(renderWaitlist, 1000);
+
+        if (!wasOffered) {
+            showMessage(`Good news! Seat ${entry.offered_seat_number} is free for you. Claim it before the time runs out.`, 'success');
+        }
+    }
+
     renderWaitlist();
+    renderSeats();
 }
 
 function setWaitlistView(iconState, icon, title, text) {
@@ -659,6 +680,36 @@ function renderWaitlist() {
 
     el.joinWaitlistBtn.classList.add('d-none');
     el.leaveWaitlistBtn.classList.add('d-none');
+    el.claimOfferBtn.classList.add('d-none');
+    el.waitlistCard.classList.remove('is-offer');
+    el.leaveWaitlistBtn.textContent = 'Leave queue';
+
+    if (entry && entry.entry_status === 'offered') {
+        const secondsLeft = Math.max(0, Math.round((state.offerExpiresAt - Date.now()) / 1000));
+        const minutes = Math.floor(secondsLeft / 60);
+        const seconds = String(secondsLeft % 60).padStart(2, '0');
+
+        el.waitlistCard.classList.remove('d-none');
+        el.waitlistCard.classList.add('is-offer');
+        setWaitlistView(
+            'inside',
+            'bi-bell-fill',
+            `Seat ${entry.offered_seat_number} is free for you!`,
+            `${entry.cafeteria_name} · Claim within ${minutes}:${seconds}, or it goes to the next student.`
+        );
+        el.claimOfferBtn.classList.remove('d-none');
+        el.leaveWaitlistBtn.classList.remove('d-none');
+        el.leaveWaitlistBtn.textContent = 'Decline';
+
+        // Time is up: ask the server what happened
+        if (secondsLeft === 0) {
+            clearInterval(state.offerTimer);
+            state.offerTimer = null;
+            showMessage(`The offer for seat ${entry.offered_seat_number} has expired.`, 'warning');
+            loadWaitlistEntry();
+        }
+        return;
+    }
 
     if (entry && entry.entry_status === 'waiting') {
         el.waitlistCard.classList.remove('d-none');
@@ -712,11 +763,56 @@ async function joinWaitlist() {
     }
 }
 
+async function claimOffer() {
+    const entry = state.waitlistEntry;
+    if (!entry || state.busy) return;
+
+    state.busy = true;
+    el.claimOfferBtn.disabled = true;
+
+    try {
+        // The seat is held only if the student is at the cafeteria,
+        // so send the location (ask the browser if not checked yet).
+        let coords = state.location;
+        if (!coords) {
+            try {
+                coords = await getBrowserPosition();
+            } catch (error) {
+                coords = null;
+            }
+        }
+
+        const response = await api(`/waitlist/${entry.entry_id}/claim`, {
+            method: 'POST',
+            body: {
+                user_id: getCurrentUserId(),
+                latitude: coords?.latitude,
+                longitude: coords?.longitude
+            }
+        });
+
+        setWaitlistEntry(null);
+        setActiveBooking(response.data.booking);
+        showMessage(response.message, 'success');
+    } catch (error) {
+        showMessage(error.message);
+        await loadWaitlistEntry();
+    } finally {
+        state.busy = false;
+        el.claimOfferBtn.disabled = false;
+        await loadSeats();
+    }
+}
+
 async function leaveWaitlist() {
     const entry = state.waitlistEntry;
     if (!entry || state.busy) return;
 
-    if (!window.confirm(`Leave the waiting list for ${entry.cafeteria_name}?`)) return;
+    const question = entry.entry_status === 'offered'
+        ? `Decline seat ${entry.offered_seat_number}? It will go to the next student and you will leave the queue.`
+        : `Leave the waiting list for ${entry.cafeteria_name}?`;
+
+    if (!window.confirm(question)) return;
 
     state.busy = true;
     el.leaveWaitlistBtn.disabled = true;
@@ -778,6 +874,7 @@ async function init() {
     el.confirmBtn.addEventListener('click', confirmBooking);
     el.cancelBtn.addEventListener('click', cancelBooking);
     el.joinWaitlistBtn.addEventListener('click', joinWaitlist);
+    el.claimOfferBtn.addEventListener('click', claimOffer);
     el.leaveWaitlistBtn.addEventListener('click', leaveWaitlist);
 
     try {
