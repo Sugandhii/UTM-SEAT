@@ -54,3 +54,13 @@ INSERT IGNORE INTO seats (cafeteria_id, seat_number, seat_status) VALUES
 INSERT IGNORE INTO seats (cafeteria_id, seat_number, seat_status) VALUES
 (3, 'L01', 'available'), (3, 'L02', 'available'), (3, 'L03', 'available'),
 (3, 'L04', 'available'), (3, 'L05', 'available'), (3, 'L06', 'available');
+
+-- -----------------------------------------------------
+-- DINING SETTINGS (Sprint 2): 30 minute limit in peak hours,
+-- reminder 5 minutes before the end.
+-- -----------------------------------------------------
+
+INSERT IGNORE INTO cafeteria_dining_settings (cafeteria_id, dining_time_limit_minutes, reminder_minutes_before) VALUES
+(1, 30, 5),
+(2, 30, 5),
+(3, 30, 5);

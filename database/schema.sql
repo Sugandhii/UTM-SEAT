@@ -154,3 +154,88 @@ CREATE TABLE IF NOT EXISTS waiting_list_entries (
     INDEX idx_waitlist_queue (cafeteria_id, entry_status, entry_id),
     INDEX idx_waitlist_user (user_id, entry_status)
 ) ENGINE=InnoDB;
+
+-- TABLE 6: CAFETERIA DINING SETTINGS (FR-15, used by PB-07)
+-- Dining time limit and reminder time for peak hours, per cafeteria.
+
+CREATE TABLE IF NOT EXISTS cafeteria_dining_settings (
+    cafeteria_id INT PRIMARY KEY,
+    dining_time_limit_minutes INT NOT NULL DEFAULT 30,
+    reminder_minutes_before INT NOT NULL DEFAULT 5,
+
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        ON UPDATE CURRENT_TIMESTAMP,
+
+    CONSTRAINT fk_dining_settings_cafeteria
+        FOREIGN KEY (cafeteria_id)
+        REFERENCES cafeterias(cafeteria_id)
+        ON DELETE CASCADE
+        ON UPDATE CASCADE
+) ENGINE=InnoDB;
+
+-- TABLE 7: DINING SESSIONS (PB-07 Dining Session, PB-08 Reminder & Overdue)
+-- One row for each confirmed booking.
+
+CREATE TABLE IF NOT EXISTS dining_sessions (
+    session_id INT AUTO_INCREMENT PRIMARY KEY,
+    booking_id INT NOT NULL UNIQUE,
+    user_id INT NOT NULL,
+    seat_id INT NOT NULL,
+    cafeteria_id INT NOT NULL,
+
+    is_peak_hour BOOLEAN NOT NULL DEFAULT FALSE,
+    peak_period_name VARCHAR(50) DEFAULT NULL,
+    time_limit_minutes INT DEFAULT NULL,
+
+    started_at DATETIME NOT NULL,
+    ends_at DATETIME DEFAULT NULL,
+    reminder_sent_at DATETIME DEFAULT NULL,
+
+    session_status ENUM(
+        'active',
+        'overdue',
+        'completed',
+        'released'
+    ) NOT NULL DEFAULT 'active',
+
+    overdue_at DATETIME DEFAULT NULL,
+    ended_at DATETIME DEFAULT NULL,
+    released_by INT DEFAULT NULL,
+
+    created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+    updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        ON UPDATE CURRENT_TIMESTAMP,
+
+    CONSTRAINT fk_session_booking
+        FOREIGN KEY (booking_id)
+        REFERENCES bookings(booking_id)
+        ON DELETE CASCADE
+        ON UPDATE CASCADE,
+
+    CONSTRAINT fk_session_user
+        FOREIGN KEY (user_id)
+        REFERENCES users(user_id)
+        ON DELETE RESTRICT
+        ON UPDATE CASCADE,
+
+    CONSTRAINT fk_session_seat
+        FOREIGN KEY (seat_id)
+        REFERENCES seats(seat_id)
+        ON DELETE RESTRICT
+        ON UPDATE CASCADE,
+
+    CONSTRAINT fk_session_cafeteria
+        FOREIGN KEY (cafeteria_id)
+        REFERENCES cafeterias(cafeteria_id)
+        ON DELETE RESTRICT
+        ON UPDATE CASCADE,
+
+    CONSTRAINT fk_session_released_by
+        FOREIGN KEY (released_by)
+        REFERENCES users(user_id)
+        ON DELETE SET NULL
+        ON UPDATE CASCADE,
+
+    INDEX idx_session_status_end (session_status, ends_at),
+    INDEX idx_session_user (user_id, session_status)
+) ENGINE=InnoDB;
