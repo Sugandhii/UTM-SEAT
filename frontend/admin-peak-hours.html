@@ -1,0 +1,314 @@
+<!DOCTYPE html>
+<html lang="en">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <title>Peak-Hour Management | UTM SE&AT</title>
+
+    <!-- Bootstrap 5.3.3 -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.min.css" rel="stylesheet">
+
+    <!-- Bootstrap Icons -->
+    <link href="https://cdn.jsdelivr.net/npm/bootstrap-icons@1.11.3/font/bootstrap-icons.min.css" rel="stylesheet">
+
+    <!-- Existing project style -->
+    <link rel="stylesheet" href="assets/css/cafeteria-information.css">
+</head>
+
+<body>
+
+    <!-- NAVBAR -->
+    <nav class="navbar navbar-expand-lg navbar-dark app-navbar">
+        <div class="container">
+            <a class="navbar-brand fw-bold" href="index.html">
+                UTM SE&AT
+            </a>
+
+            <div class="d-flex gap-2">
+                <a href="cafeteria-information.html" class="nav-link-custom">
+                    Student View
+                </a>
+            </div>
+        </div>
+    </nav>
+
+
+    <main class="container py-4 page-container">
+
+        <!-- PAGE HEADER -->
+        <section class="page-heading mb-4">
+            <p class="section-label">ADMINISTRATION</p>
+
+            <div class="d-flex flex-wrap justify-content-between align-items-center gap-3">
+                <div>
+                    <h1>Peak-Hour Management</h1>
+
+                    <p class="text-secondary mb-0">
+                        Create, update, and manage cafeteria peak-hour schedules.
+                    </p>
+                </div>
+
+                <button id="addScheduleBtn" class="btn btn-brand" type="button">
+                    <i class="bi bi-plus-lg me-1"></i>
+                    Add Schedule
+                </button>
+            </div>
+        </section>
+
+
+        <!-- ALERT MESSAGE -->
+        <div id="messageArea" class="mb-3" role="alert" aria-live="polite"></div>
+
+
+        <!-- CAFETERIA SELECTOR -->
+        <section class="card app-card mb-4">
+            <div class="card-body">
+                <div class="row align-items-end g-3">
+
+                    <div class="col-md-8">
+                        <label for="cafeteriaSelect" class="form-label fw-semibold">
+                            Select Cafeteria
+                        </label>
+
+                        <select id="cafeteriaSelect" class="form-select" disabled>
+                            <option value="">Loading cafeterias...</option>
+                        </select>
+                    </div>
+
+                    <div class="col-md-4">
+                        <button id="refreshBtn" class="btn btn-brand w-100" type="button">
+                            <i class="bi bi-arrow-clockwise me-1"></i>
+                            Refresh Schedules
+                        </button>
+                    </div>
+
+                </div>
+            </div>
+        </section>
+
+
+        <!-- SUMMARY -->
+        <section class="row g-3 mb-4">
+
+            <div class="col-6 col-md-6">
+                <div class="stat-box">
+                    <span class="stat-label">Total Schedules</span>
+                    <h3 id="totalSchedules">0</h3>
+                </div>
+            </div>
+
+            <div class="col-6 col-md-6">
+                <div class="stat-box stat-open">
+                    <span class="stat-label">Active Schedules</span>
+                    <h3 id="activeSchedules">0</h3>
+                </div>
+            </div>
+
+        </section>
+
+
+        <!-- SCHEDULE TABLE -->
+        <section class="card app-card mb-4">
+
+            <div class="card-body p-4">
+
+                <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
+
+                    <div>
+                        <h2 class="card-title-custom mb-1">
+                            <i class="bi bi-clock-history"></i>
+                            Weekly Peak-Hour Schedules
+                        </h2>
+
+                        <p class="small text-secondary mb-0">
+                            Inactive schedules remain visible here but are hidden
+                            from the student view.
+                        </p>
+                    </div>
+
+                </div>
+
+
+                <div class="table-responsive">
+
+                    <table class="table align-middle peak-table">
+
+                        <thead>
+                            <tr>
+                                <th>Day</th>
+                                <th>Period</th>
+                                <th>Time</th>
+                                <th>Description</th>
+                                <th>Status</th>
+                                <th>Actions</th>
+                            </tr>
+                        </thead>
+
+                        <tbody id="peakHourTableBody">
+                            <tr>
+                                <td colspan="6" class="text-center text-secondary py-4">
+                                    Loading schedules...
+                                </td>
+                            </tr>
+                        </tbody>
+
+                    </table>
+
+                </div>
+
+            </div>
+        </section>
+
+
+        <!-- DEVELOPMENT NOTICE -->
+        <div class="information-note mb-4">
+            <i class="bi bi-info-circle"></i>
+
+            <span>
+                Peak-hour schedules are configured by administrators.
+                These schedules do not represent live visitor counting.
+            </span>
+        </div>
+
+
+        <!-- FOOTER -->
+        <footer class="page-footer">
+            <p class="mb-0">
+                © 2026 UTM SE&AT | Smart Eating & Availability Tracker
+            </p>
+        </footer>
+
+    </main>
+
+
+    <!-- ADD / EDIT SCHEDULE MODAL -->
+    <div class="modal fade" id="scheduleModal" tabindex="-1" aria-labelledby="scheduleModalLabel" aria-hidden="true">
+        <div class="modal-dialog modal-dialog-centered">
+            <div class="modal-content">
+
+                <form id="scheduleForm">
+
+                    <div class="modal-header">
+                        <h5 class="modal-title fw-bold" id="scheduleModalLabel">
+                            Add Peak-Hour Schedule
+                        </h5>
+
+                        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+                    </div>
+
+
+                    <div class="modal-body">
+
+                        <!-- Hidden ID for editing -->
+                        <input type="hidden" id="peakHourId">
+
+
+                        <!-- DAY -->
+                        <div class="mb-3">
+                            <label for="dayOfWeek" class="form-label fw-semibold">
+                                Day of Week
+                            </label>
+
+                            <select id="dayOfWeek" class="form-select" required>
+                                <option value="">Select day</option>
+                                <option value="1">Monday</option>
+                                <option value="2">Tuesday</option>
+                                <option value="3">Wednesday</option>
+                                <option value="4">Thursday</option>
+                                <option value="5">Friday</option>
+                                <option value="6">Saturday</option>
+                                <option value="7">Sunday</option>
+                            </select>
+                        </div>
+
+
+                        <!-- PERIOD NAME -->
+                        <div class="mb-3">
+                            <label for="periodName" class="form-label fw-semibold">
+                                Period Name
+                            </label>
+
+                            <input type="text" id="periodName" class="form-control" maxlength="50"
+                                placeholder="Example: Lunch Peak" required>
+                        </div>
+
+
+                        <!-- TIME -->
+                        <div class="row g-3">
+
+                            <div class="col-6">
+                                <label for="startTime" class="form-label fw-semibold">
+                                    Start Time
+                                </label>
+
+                                <input type="time" id="startTime" class="form-control" required>
+                            </div>
+
+                            <div class="col-6">
+                                <label for="endTime" class="form-label fw-semibold">
+                                    End Time
+                                </label>
+
+                                <input type="time" id="endTime" class="form-control" required>
+                            </div>
+
+                        </div>
+
+
+                        <!-- DESCRIPTION -->
+                        <div class="mt-3 mb-3">
+                            <label for="description" class="form-label fw-semibold">
+                                Description
+                            </label>
+
+                            <textarea id="description" class="form-control" rows="2" maxlength="255"
+                                placeholder="Optional schedule description"></textarea>
+                        </div>
+
+
+                        <!-- STATUS -->
+                        <div class="mb-2">
+                            <label for="isActive" class="form-label fw-semibold">
+                                Schedule Status
+                            </label>
+
+                            <select id="isActive" class="form-select">
+                                <option value="true">Active</option>
+                                <option value="false">Inactive</option>
+                            </select>
+                        </div>
+
+                    </div>
+
+
+                    <div class="modal-footer">
+
+                        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">
+                            Cancel
+                        </button>
+
+                        <button type="submit" id="saveScheduleBtn" class="btn btn-brand">
+                            <i class="bi bi-check-lg me-1"></i>
+                            Save Schedule
+                        </button>
+
+                    </div>
+
+                </form>
+
+            </div>
+        </div>
+    </div>
+
+
+    <!-- Bootstrap JavaScript -->
+    <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
+
+    <!-- Admin Peak-Hour JavaScript -->
+    <script src="assets/js/admin-peak-hours.js"></script>
+
+</body>
+
+</html>
