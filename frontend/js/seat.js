@@ -23,6 +23,9 @@ const state = {
     summary: null,           // seat counts of the chosen cafeteria
     offerExpiresAt: null,    // time (ms) when the current seat offer ends
     offerTimer: null,
+    session: null,           // the student's dining session (after confirming)
+    sessionEndsAt: null,     // time (ms) when the dining time limit ends
+    sessionTimer: null,
     holdSeat: null,          // seat chosen in the popup
     holdExpiresAt: null,     // time (ms) when the current hold ends
     countdownTimer: null,
@@ -513,6 +516,12 @@ async function confirmBooking() {
 async function cancelBooking() {
     if (!state.activeBooking || state.busy) return;
 
+    // While seated, leaving the seat is a checkout of the dining session.
+    if (state.activeBooking.booking_status === 'confirmed' && state.session) {
+        await checkoutSession();
+        return;
+    }
+
     const isConfirmed = state.activeBooking.booking_status === 'confirmed';
     const question = isConfirmed
         ? `Leave seat ${state.activeBooking.seat_number}? It will become available to others.`
@@ -557,6 +566,14 @@ async function loadActiveBooking() {
 function setActiveBooking(booking) {
     state.activeBooking = booking;
 
+    if (booking && booking.booking_status === 'confirmed') {
+        if (!state.session || state.session.booking_id !== booking.booking_id) {
+            loadSession();
+        }
+    } else if (state.session) {
+        setSession(null);
+    }
+
     stopCountdown();
 
     if (booking && booking.booking_status === 'held') {
@@ -590,9 +607,100 @@ function renderBookingBar() {
     } else {
         el.bookingSeatBadge.classList.remove('is-held');
         el.bookingTitle.textContent = `You are seated at ${booking.seat_number}`;
-        el.bookingText.textContent = `${booking.cafeteria_name} · Enjoy your meal!`;
         el.confirmBtn.classList.add('d-none');
-        el.cancelBtn.textContent = 'Leave seat';
+        el.cancelBtn.textContent = 'Check out';
+        renderSessionText();
+    }
+}
+
+// Second line of the bar while seated: remaining dining time (FR-17).
+function renderSessionText() {
+    const booking = state.activeBooking;
+    const session = state.session;
+
+    if (!booking || booking.booking_status !== 'confirmed') return;
+
+    if (!session) {
+        el.bookingText.textContent = `${booking.cafeteria_name} · Enjoy your meal!`;
+        return;
+    }
+
+    if (!session.has_time_limit) {
+        el.bookingText.textContent = `${booking.cafeteria_name} · No time limit now (off-peak). Enjoy your meal!`;
+        return;
+    }
+
+    const secondsLeft = Math.max(0, Math.round((state.sessionEndsAt - Date.now()) / 1000));
+    const minutes = Math.floor(secondsLeft / 60);
+    const seconds = String(secondsLeft % 60).padStart(2, '0');
+
+    el.bookingText.innerHTML = '';
+
+    if (secondsLeft === 0) {
+        el.bookingText.append('Your dining time is up. Please check out so others can sit.');
+        return;
+    }
+
+    el.bookingText.append(`${booking.cafeteria_name} · Peak hour · Time left `);
+    const time = document.createElement('span');
+    time.className = `countdown${secondsLeft <= 60 ? ' is-urgent' : ''}`;
+    time.textContent = `${minutes}:${seconds}`;
+    el.bookingText.appendChild(time);
+}
+
+
+// =====================================================
+// Dining session (PB-07): timer and checkout
+// =====================================================
+async function loadSession() {
+    try {
+        const response = await api(`/dining/sessions/me?user_id=${getCurrentUserId()}`);
+        setSession(response.data);
+    } catch (error) {
+        showMessage(error.message);
+    }
+}
+
+function setSession(session) {
+    state.session = session;
+
+    clearInterval(state.sessionTimer);
+    state.sessionTimer = null;
+
+    if (session && session.has_time_limit) {
+        // Count down from what the server says, not the computer clock
+        state.sessionEndsAt = Date.now() + session.seconds_left * 1000;
+        state.sessionTimer = setInterval(renderSessionText, 1000);
+    }
+
+    renderBookingBar();
+}
+
+async function checkoutSession() {
+    const session = state.session;
+    if (!session || state.busy) return;
+
+    if (!window.confirm(`Check out of seat ${session.seat_number}? It will become available to others.`)) return;
+
+    state.busy = true;
+    el.cancelBtn.disabled = true;
+
+    try {
+        const response = await api(`/dining/sessions/${session.session_id}/checkout`, {
+            method: 'POST',
+            body: { user_id: getCurrentUserId() }
+        });
+
+        setSession(null);
+        setActiveBooking(null);
+        showMessage(response.message, 'success');
+    } catch (error) {
+        showMessage(error.message);
+        await loadActiveBooking();
+    } finally {
+        state.busy = false;
+        el.cancelBtn.disabled = false;
+        await loadSeats();
     }
 }
 
@@ -847,6 +955,7 @@ function startAutoRefresh() {
         if (document.hidden || state.busy) return;
         loadWaitlistEntry();
         loadSeats();
+        if (state.activeBooking?.booking_status === 'confirmed') loadSession();
     }, REFRESH_INTERVAL_MS);
 
     // Refresh straight away when the student comes back to the tab
