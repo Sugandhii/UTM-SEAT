@@ -245,6 +245,10 @@ body {
     background: var(--seat-held);
 }
 
+.booking-seat-badge.is-overdue {
+    background: var(--seat-occupied);
+}
+
 .countdown {
     font-variant-numeric: tabular-nums;
     font-weight: 700;

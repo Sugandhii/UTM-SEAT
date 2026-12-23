@@ -631,6 +631,17 @@ function renderSessionText() {
         return;
     }
 
+    // Time is over and the student has not checked out (FR-19).
+    if (session.session_status === 'overdue') {
+        el.bookingSeatBadge.classList.add('is-overdue');
+        el.bookingTitle.textContent = `Seat ${booking.seat_number} · Overdue`;
+        el.bookingText.textContent =
+            `Your dining time ended ${session.overdue_minutes} min ago. Please check out so others can sit.`;
+        return;
+    }
+
+    el.bookingSeatBadge.classList.remove('is-overdue');
+
     const secondsLeft = Math.max(0, Math.round((state.sessionEndsAt - Date.now()) / 1000));
     const minutes = Math.floor(secondsLeft / 60);
     const seconds = String(secondsLeft % 60).padStart(2, '0');
@@ -639,6 +650,11 @@ function renderSessionText() {
 
     if (secondsLeft === 0) {
         el.bookingText.append('Your dining time is up. Please check out so others can sit.');
+
+        // Ask the server once, so the session shows as overdue
+        clearInterval(state.sessionTimer);
+        state.sessionTimer = null;
+        loadSession();
         return;
     }
 
@@ -668,12 +684,17 @@ async function loadSession() {
 }
 
 function setSession(session) {
+    const becameOverdue = session?.session_status === 'overdue' && state.session?.session_status !== 'overdue';
     state.session = session;
+
+    if (becameOverdue) {
+        showMessage(`Your dining time at seat ${session.seat_number} is over. Please check out now.`, 'warning');
+    }
 
     clearInterval(state.sessionTimer);
     state.sessionTimer = null;
 
-    if (session && session.has_time_limit) {
+    if (session && session.has_time_limit && session.session_status === 'active') {
         askNotificationPermission();
 
         // Count down from what the server says, not the computer clock

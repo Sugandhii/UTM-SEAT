@@ -123,6 +123,8 @@ const SESSION_COLUMNS = `
     TIMESTAMPDIFF(SECOND, NOW(), d.ends_at) AS seconds_left,
     COALESCE(ds.reminder_minutes_before, ${DEFAULT_REMINDER_MINUTES}) AS reminder_minutes_before,
     d.reminder_sent_at,
+    d.overdue_at,
+    TIMESTAMPDIFF(MINUTE, d.overdue_at, NOW()) AS overdue_minutes,
     d.ended_at
 `;
 
@@ -163,6 +165,13 @@ function formatSession(session) {
         result.seconds_left > 0 &&
         result.seconds_left <= session.reminder_minutes_before * 60
     );
+
+    // How long past the limit, only while overdue (FR-19).
+    if (session.session_status === 'overdue') {
+        result.overdue_minutes = Math.max(0, Number(session.overdue_minutes));
+    } else {
+        delete result.overdue_minutes;
+    }
 
     return result;
 }
@@ -208,9 +217,28 @@ async function endSession(connection, session, { sessionStatus, releasedBy = nul
 }
 
 // -----------------------------------------------------
+// OVERDUE SESSIONS  (FR-19)
+// A limited session whose time is up becomes 'overdue'.
+// The seat is NOT released: the student must check out, or staff
+// must confirm the seat is empty and release it.
+// Called before sessions are read.
+// -----------------------------------------------------
+async function markOverdueSessions() {
+    await db.execute(
+        `UPDATE dining_sessions
+         SET session_status = 'overdue', overdue_at = ends_at
+         WHERE session_status = 'active'
+           AND ends_at IS NOT NULL
+           AND ends_at <= NOW()`
+    );
+}
+
+// -----------------------------------------------------
 // 2. THE STUDENT'S CURRENT SESSION + REMAINING TIME  (FR-17)
 // -----------------------------------------------------
 async function getMySession(userId) {
+    await markOverdueSessions();
+
     const [rows] = await db.execute(
         `SELECT session_id FROM dining_sessions
          WHERE user_id = ? AND session_status IN ('active', 'overdue')
@@ -280,6 +308,7 @@ module.exports = {
     getDiningSettings,
     startSession,
     endSession,
+    markOverdueSessions,
     getMySession,
     checkout
 };
