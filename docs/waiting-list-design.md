@@ -95,3 +95,29 @@ New table `waiting_list_entries`:
 The frontend is a Bootstrap web page, so offers are shown **inside the page**:
 the page checks `/api/waitlist/me` every few seconds and shows a banner with a
 countdown when a seat is offered.
+## 8. Testing
+
+Automated tests are in the Postman collection
+`docs/postman/seat-management.postman_collection.json`, folder **TEST-08 Digital Waiting List**.
+
+Before running that folder, make Arked Lestari full except seat L06 (MySQL Workbench):
+
+```sql
+UPDATE utm_seat.seats SET seat_status = 'occupied' WHERE cafeteria_id = 3 AND seat_number <> 'L06';
+```
+
+Restore it afterwards:
+
+```sql
+UPDATE utm_seat.seats SET seat_status = 'available' WHERE cafeteria_id = 3;
+```
+
+**Offer expiry (FR-25)** depends on time, so it is tested by hand:
+
+1. Get Student 1 an offer (TC-08-01 to TC-08-10), with Student 2 still waiting.
+2. End the offer early instead of waiting 3 minutes:
+   ```sql
+   UPDATE utm_seat.waiting_list_entries SET offer_expires_at = NOW() - INTERVAL 1 SECOND WHERE entry_status = 'offered' AND entry_id > 0;
+   ```
+3. `GET /api/waitlist/me?user_id=2` → Student 2 is now `offered` the seat.
+4. `POST /api/waitlist/{entry1}/claim` as Student 1 → `409 OFFER_EXPIRED`.

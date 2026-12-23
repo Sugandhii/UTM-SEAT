@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "UTM SE&AT - Seat Management (Sprint 1)",
-    "description": "TEST-02 Location Verification, TEST-03 Seating Availability and TEST-04 Booking Functionality.\n\nBefore running: start the backend, run database/schema.sql and database/seed.sql, and make sure test students 1 and 2 have no active booking. Run the whole collection in order with the Collection Runner. It cleans up after itself, so it can be run again.",
+    "description": "TEST-02 Location Verification, TEST-03 Seating Availability, TEST-04 Booking Functionality and TEST-08 Digital Waiting List.\n\nBefore running: start the backend, run database/schema.sql and database/seed.sql, and make sure test students 1 and 2 have no active booking. Run the whole collection in order with the Collection Runner. It cleans up after itself, so it can be run again.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -19,6 +19,26 @@
     },
     {
       "key": "geofenceEnabled",
+      "value": ""
+    },
+    {
+      "key": "l06SeatId",
+      "value": ""
+    },
+    {
+      "key": "lastSeatBookingId",
+      "value": ""
+    },
+    {
+      "key": "entry1",
+      "value": ""
+    },
+    {
+      "key": "entry2",
+      "value": ""
+    },
+    {
+      "key": "claimedBookingId",
       "value": ""
     }
   ],
@@ -1176,6 +1196,824 @@
                   "pm.test('Status 404', () => pm.response.to.have.status(404));",
                   "const body = pm.response.json();",
                   "pm.test('Error code BOOKING_NOT_FOUND', () => pm.expect(body.code).to.eql('BOOKING_NOT_FOUND'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "TEST-08 Digital Waiting List",
+      "description": "Prerequisite (run once in MySQL Workbench before this folder):\nUPDATE utm_seat.seats SET seat_status = 'occupied' WHERE cafeteria_id = 3 AND seat_number <> 'L06';\n\nAfter testing, restore with:\nUPDATE utm_seat.seats SET seat_status = 'available' WHERE cafeteria_id = 3;\n\nOffer expiry (FR-25) depends on time and is tested manually: see docs/waiting-list-design.md.",
+      "item": [
+        {
+          "name": "TC-08-01 Prerequisite: only L06 is free in Arked Lestari",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/cafeterias/3/seats",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "cafeterias",
+                "3",
+                "seats"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "const l06 = body.data.find(s => s.seat_number === 'L06');",
+                  "pm.collectionVariables.set('l06SeatId', l06.seat_id);",
+                  "pm.test('Only one seat (L06) is available - run the prerequisite SQL if this fails', () => { pm.expect(body.summary.available).to.eql(1); pm.expect(l06.status).to.eql('available'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-08-02 Cannot join while a seat is free",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/waitlist/join",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "waitlist",
+                "join"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": 1,\n  \"cafeteria_id\": 3\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 409', () => pm.response.to.have.status(409));",
+                  "const body = pm.response.json();",
+                  "pm.test('Error code SEATS_AVAILABLE', () => pm.expect(body.code).to.eql('SEATS_AVAILABLE'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-08-03 Student 3 takes the last seat",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/bookings/hold",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "bookings",
+                "hold"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": 3,\n  \"seat_id\": \"{{l06SeatId}}\",\n  \"latitude\": 1.5625,\n  \"longitude\": 103.63\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set('lastSeatBookingId', body.data.booking_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-08-04 Student 1 joins the waiting list (position 1)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/waitlist/join",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "waitlist",
+                "join"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": 1,\n  \"cafeteria_id\": 3\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test('Position 1', () => pm.expect(body.data.queue_position).to.eql(1));",
+                  "pm.collectionVariables.set('entry1', body.data.entry_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-08-05 Student 2 joins the waiting list (position 2)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/waitlist/join",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "waitlist",
+                "join"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": 2,\n  \"cafeteria_id\": 3\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test('Position 2', () => pm.expect(body.data.queue_position).to.eql(2));",
+                  "pm.collectionVariables.set('entry2', body.data.entry_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-08-06 Cannot join twice",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/waitlist/join",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "waitlist",
+                "join"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": 1,\n  \"cafeteria_id\": 3\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 409', () => pm.response.to.have.status(409));",
+                  "const body = pm.response.json();",
+                  "pm.test('Error code ALREADY_IN_WAITLIST', () => pm.expect(body.code).to.eql('ALREADY_IN_WAITLIST'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-08-07 Student with a seat cannot join",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/waitlist/join",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "waitlist",
+                "join"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": 3,\n  \"cafeteria_id\": 3\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 409', () => pm.response.to.have.status(409));",
+                  "const body = pm.response.json();",
+                  "pm.test('Error code USER_HAS_ACTIVE_BOOKING', () => pm.expect(body.code).to.eql('USER_HAS_ACTIVE_BOOKING'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-08-08 Student 1 sees queue position",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/waitlist/me?user_id=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "waitlist",
+                "me"
+              ],
+              "query": [
+                {
+                  "key": "user_id",
+                  "value": "1"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Waiting, position 1 of 2', () => { pm.expect(body.data.entry_status).to.eql('waiting'); pm.expect(body.data.queue_position).to.eql(1); pm.expect(body.data.waiting_count).to.eql(2); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-08-09 Student 3 leaves the seat",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/bookings/{{lastSeatBookingId}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "bookings",
+                "{{lastSeatBookingId}}",
+                "cancel"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": 3\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-08-10 Freed seat is offered to the first in queue",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/waitlist/me?user_id=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "waitlist",
+                "me"
+              ],
+              "query": [
+                {
+                  "key": "user_id",
+                  "value": "1"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Student 1 is offered L06', () => { pm.expect(body.data.entry_status).to.eql('offered'); pm.expect(body.data.offered_seat_number).to.eql('L06'); });",
+                  "pm.test('Offer has a countdown', () => pm.expect(body.data.offer_seconds_left).to.be.above(0));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-08-11 Next student moves up to position 1",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/waitlist/me?user_id=2",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "waitlist",
+                "me"
+              ],
+              "query": [
+                {
+                  "key": "user_id",
+                  "value": "2"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Student 2 waiting at position 1', () => { pm.expect(body.data.entry_status).to.eql('waiting'); pm.expect(body.data.queue_position).to.eql(1); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-08-12 Offered seat shows as held on the seat map",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/cafeterias/3/seats",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "cafeterias",
+                "3",
+                "seats"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('L06 is held', () => pm.expect(body.data.find(s => s.seat_number === 'L06').status).to.eql('held'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-08-13 Another student cannot take the offered seat",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/bookings/hold",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "bookings",
+                "hold"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": 2,\n  \"seat_id\": \"{{l06SeatId}}\",\n  \"latitude\": 1.5625,\n  \"longitude\": 103.63\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 409', () => pm.response.to.have.status(409));",
+                  "const body = pm.response.json();",
+                  "pm.test('Error code SEAT_NOT_AVAILABLE', () => pm.expect(body.code).to.eql('SEAT_NOT_AVAILABLE'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-08-14 Cannot claim someone else's offer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/waitlist/{{entry1}}/claim",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "waitlist",
+                "{{entry1}}",
+                "claim"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": 2,\n  \"latitude\": 1.5625,\n  \"longitude\": 103.63\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403', () => pm.response.to.have.status(403));",
+                  "const body = pm.response.json();",
+                  "pm.test('Error code NOT_YOUR_ENTRY', () => pm.expect(body.code).to.eql('NOT_YOUR_ENTRY'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-08-15 Cannot claim without an offer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/waitlist/{{entry2}}/claim",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "waitlist",
+                "{{entry2}}",
+                "claim"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": 2,\n  \"latitude\": 1.5625,\n  \"longitude\": 103.63\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 409', () => pm.response.to.have.status(409));",
+                  "const body = pm.response.json();",
+                  "pm.test('Error code INVALID_ENTRY_STATUS', () => pm.expect(body.code).to.eql('INVALID_ENTRY_STATUS'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-08-16 Student 1 claims the offer",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/waitlist/{{entry1}}/claim",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "waitlist",
+                "{{entry1}}",
+                "claim"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": 1,\n  \"latitude\": 1.5625,\n  \"longitude\": 103.63\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.test('Entry is claimed', () => pm.expect(body.data.entry.entry_status).to.eql('claimed'));",
+                  "pm.test('Seat L06 is held for student 1', () => { pm.expect(body.data.booking.booking_status).to.eql('held'); pm.expect(body.data.booking.seat_number).to.eql('L06'); });",
+                  "pm.collectionVariables.set('claimedBookingId', body.data.booking.booking_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-08-17 Student 1 is no longer in the waiting list",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/waitlist/me?user_id=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "waitlist",
+                "me"
+              ],
+              "query": [
+                {
+                  "key": "user_id",
+                  "value": "1"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('No active entry', () => pm.expect(body.data).to.eql(null));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-08-18 Student 1 cancels the seat",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/bookings/{{claimedBookingId}}/cancel",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "bookings",
+                "{{claimedBookingId}}",
+                "cancel"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": 1\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-08-19 Seat goes to the next student",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/waitlist/me?user_id=2",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "waitlist",
+                "me"
+              ],
+              "query": [
+                {
+                  "key": "user_id",
+                  "value": "2"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Student 2 is offered L06', () => { pm.expect(body.data.entry_status).to.eql('offered'); pm.expect(body.data.offered_seat_number).to.eql('L06'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-08-20 Student 2 leaves the waiting list",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/waitlist/{{entry2}}/leave",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "waitlist",
+                "{{entry2}}",
+                "leave"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": 2\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Entry cancelled', () => pm.expect(body.data.entry_status).to.eql('cancelled'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-08-21 With nobody waiting, the seat is free again",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/cafeterias/3/seats",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "cafeterias",
+                "3",
+                "seats"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('L06 is available', () => pm.expect(body.data.find(s => s.seat_number === 'L06').status).to.eql('available'));"
                 ]
               }
             }
