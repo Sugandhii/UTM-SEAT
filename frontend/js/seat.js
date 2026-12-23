@@ -19,6 +19,8 @@ const state = {
     seats: [],
     location: null,          // { latitude, longitude, result } after verifying
     activeBooking: null,     // the student's current held/confirmed booking
+    waitlistEntry: null,     // the student's waiting list entry (waiting/offered)
+    summary: null,           // seat counts of the chosen cafeteria
     holdSeat: null,          // seat chosen in the popup
     holdExpiresAt: null,     // time (ms) when the current hold ends
     countdownTimer: null,
@@ -47,7 +49,13 @@ const el = {
     confirmBtn: document.getElementById('confirmBtn'),
     cancelBtn: document.getElementById('cancelBtn'),
     holdSeatNumber: document.getElementById('holdSeatNumber'),
-    holdConfirmBtn: document.getElementById('holdConfirmBtn')
+    holdConfirmBtn: document.getElementById('holdConfirmBtn'),
+    waitlistCard: document.getElementById('waitlistCard'),
+    waitlistIcon: document.getElementById('waitlistIcon'),
+    waitlistTitle: document.getElementById('waitlistTitle'),
+    waitlistText: document.getElementById('waitlistText'),
+    joinWaitlistBtn: document.getElementById('joinWaitlistBtn'),
+    leaveWaitlistBtn: document.getElementById('leaveWaitlistBtn')
 };
 
 const holdModal = new bootstrap.Modal(document.getElementById('holdModal'));
@@ -80,6 +88,7 @@ function setupTestUser() {
         }
         clearMessages();
         await loadActiveBooking();
+        await loadWaitlistEntry();
         await loadSeats();
     });
 }
@@ -345,8 +354,10 @@ async function loadSeats() {
     try {
         const response = await api(`/cafeterias/${state.cafeteriaId}/seats`);
         state.seats = response.data;
+        state.summary = response.summary;
         renderSummary(response.summary);
         renderSeats();
+        renderWaitlist();
         el.lastUpdated.textContent = `Updated ${new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit', second: '2-digit' })}`;
     } catch (error) {
         showMessage(error.message);
@@ -417,7 +428,7 @@ function getSeatHint() {
         return 'You can choose a seat once you are inside the cafeteria.';
     }
     if (!state.seats.some((seat) => seat.status === 'available')) {
-        return 'No seats are free right now. This page updates automatically.';
+        return 'No seats are free right now. Join the waiting list above to get the next free seat.';
     }
     return 'Tap a green seat to hold it.';
 }
@@ -551,6 +562,7 @@ function setActiveBooking(booking) {
 
     renderBookingBar();
     renderSeats();
+    renderWaitlist();
 }
 
 function renderBookingBar() {
@@ -614,7 +626,122 @@ function updateCountdownText() {
 
 
 // =====================================================
-// 6. Automatic refresh ("real-time" seats)
+// 6. Waiting list (PB-09)
+// Shown when every seat is taken. The page checks the student's
+// queue status on every refresh.
+// =====================================================
+async function loadWaitlistEntry() {
+    try {
+        const response = await api(`/waitlist/me?user_id=${getCurrentUserId()}`);
+        setWaitlistEntry(response.data);
+    } catch (error) {
+        showMessage(error.message);
+    }
+}
+
+function setWaitlistEntry(entry) {
+    state.waitlistEntry = entry;
+    renderWaitlist();
+}
+
+function setWaitlistView(iconState, icon, title, text) {
+    el.waitlistIcon.className = `location-icon state-${iconState}`;
+    el.waitlistIcon.innerHTML = `<i class="bi ${icon}"></i>`;
+    el.waitlistTitle.textContent = title;
+    el.waitlistText.textContent = text;
+}
+
+function renderWaitlist() {
+    const entry = state.waitlistEntry;
+    const cafeteriaIsFull = Boolean(
+        state.summary && state.summary.total > 0 && state.summary.available === 0
+    );
+
+    el.joinWaitlistBtn.classList.add('d-none');
+    el.leaveWaitlistBtn.classList.add('d-none');
+
+    if (entry && entry.entry_status === 'waiting') {
+        el.waitlistCard.classList.remove('d-none');
+        setWaitlistView(
+            'dev',
+            'bi-hourglass-split',
+            `You are number ${entry.queue_position} in the queue`,
+            `${entry.cafeteria_name} · ${entry.waiting_count} waiting. ` +
+            'A seat will be offered to you as soon as one is free.'
+        );
+        el.leaveWaitlistBtn.classList.remove('d-none');
+        return;
+    }
+
+    if (!entry && !state.activeBooking && cafeteriaIsFull) {
+        el.waitlistCard.classList.remove('d-none');
+        setWaitlistView(
+            'unknown',
+            'bi-people-fill',
+            'All seats are taken',
+            'Join the waiting list and you will be offered the next free seat.'
+        );
+        el.joinWaitlistBtn.classList.remove('d-none');
+        return;
+    }
+
+    el.waitlistCard.classList.add('d-none');
+}
+
+async function joinWaitlist() {
+    if (state.busy) return;
+
+    state.busy = true;
+    el.joinWaitlistBtn.disabled = true;
+
+    try {
+        const response = await api('/waitlist/join', {
+            method: 'POST',
+            body: { user_id: getCurrentUserId(), cafeteria_id: state.cafeteriaId }
+        });
+
+        setWaitlistEntry(response.data);
+        showMessage(response.message, 'success');
+    } catch (error) {
+        showMessage(error.message);
+        await loadWaitlistEntry();
+    } finally {
+        state.busy = false;
+        el.joinWaitlistBtn.disabled = false;
+        await loadSeats();
+    }
+}
+
+async function leaveWaitlist() {
+    const entry = state.waitlistEntry;
+    if (!entry || state.busy) return;
+
+    if (!window.confirm(`Leave the waiting list for ${entry.cafeteria_name}?`)) return;
+
+    state.busy = true;
+    el.leaveWaitlistBtn.disabled = true;
+
+    try {
+        await api(`/waitlist/${entry.entry_id}/leave`, {
+            method: 'POST',
+            body: { user_id: getCurrentUserId() }
+        });
+
+        setWaitlistEntry(null);
+        showMessage('You left the waiting list.', 'success');
+    } catch (error) {
+        showMessage(error.message);
+        await loadWaitlistEntry();
+    } finally {
+        state.busy = false;
+        el.leaveWaitlistBtn.disabled = false;
+        await loadSeats();
+    }
+}
+
+
+// =====================================================
+// 7. Automatic refresh ("real-time" seats)
 // =====================================================
 function startAutoRefresh() {
     clearInterval(state.refreshTimer);
@@ -622,6 +749,7 @@ function startAutoRefresh() {
     state.refreshTimer = setInterval(() => {
         // Do not refresh while the tab is hidden or a request is running
         if (document.hidden || state.busy) return;
+        loadWaitlistEntry();
         loadSeats();
     }, REFRESH_INTERVAL_MS);
 
@@ -630,6 +758,7 @@ function startAutoRefresh() {
         if (!document.hidden) {
             loadSeats();
             loadActiveBooking();
+            loadWaitlistEntry();
         }
     });
 }
@@ -648,6 +777,8 @@ async function init() {
     el.holdConfirmBtn.addEventListener('click', holdSelectedSeat);
     el.confirmBtn.addEventListener('click', confirmBooking);
     el.cancelBtn.addEventListener('click', cancelBooking);
+    el.joinWaitlistBtn.addEventListener('click', joinWaitlist);
+    el.leaveWaitlistBtn.addEventListener('click', leaveWaitlist);
 
     try {
         await loadCafeterias();
@@ -658,6 +789,7 @@ async function init() {
     }
 
     await loadActiveBooking();
+    await loadWaitlistEntry();
     await loadSeats();
     startAutoRefresh();
 }

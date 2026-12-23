@@ -66,6 +66,27 @@
             </div>
         </section>
 
+        <!-- ============ WAITING LIST (shown when the cafeteria is full) ============ -->
+        <section class="card app-card mb-3 d-none" id="waitlistCard" aria-live="polite">
+            <div class="card-body d-flex align-items-start gap-3">
+                <div id="waitlistIcon" class="location-icon state-unknown">
+                    <i class="bi bi-hourglass-split"></i>
+                </div>
+                <div class="flex-grow-1">
+                    <div id="waitlistTitle" class="fw-semibold">–</div>
+                    <div id="waitlistText" class="small text-body-secondary">–</div>
+                    <div class="d-flex flex-wrap gap-2 mt-2">
+                        <button id="joinWaitlistBtn" class="btn btn-brand btn-sm">
+                            <i class="bi bi-person-plus"></i> Join waiting list
+                        </button>
+                        <button id="leaveWaitlistBtn" class="btn btn-outline-secondary btn-sm">
+                            Leave queue
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </section>
+
         <!-- ============ 3. SEATS ============ -->
         <section class="card app-card mb-3">
             <div class="card-body">
