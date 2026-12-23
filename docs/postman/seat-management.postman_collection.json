@@ -1,7 +1,7 @@
 {
   "info": {
     "name": "UTM SE&AT - Seat Management (Sprint 1)",
-    "description": "TEST-02 Location Verification, TEST-03 Seating Availability, TEST-04 Booking Functionality and TEST-08 Digital Waiting List.\n\nBefore running: start the backend, run database/schema.sql and database/seed.sql, and make sure test students 1 and 2 have no active booking. Run the whole collection in order with the Collection Runner. It cleans up after itself, so it can be run again.",
+    "description": "TEST-02 Location Verification, TEST-03 Seating Availability, TEST-04 Booking Functionality, TEST-06 Dining Session, TEST-07 Reminder & Overdue and TEST-08 Digital Waiting List.\n\nBefore running: start the backend, run database/schema.sql and database/seed.sql, and make sure test students 1 and 2 have no active booking. Run the whole collection in order with the Collection Runner. It cleans up after itself, so it can be run again.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "variable": [
@@ -39,6 +39,30 @@
     },
     {
       "key": "claimedBookingId",
+      "value": ""
+    },
+    {
+      "key": "peakBookingId",
+      "value": ""
+    },
+    {
+      "key": "peakSessionId",
+      "value": ""
+    },
+    {
+      "key": "offPeakBookingId",
+      "value": ""
+    },
+    {
+      "key": "offPeakSessionId",
+      "value": ""
+    },
+    {
+      "key": "overdueBookingId",
+      "value": ""
+    },
+    {
+      "key": "overdueSessionId",
       "value": ""
     }
   ],
@@ -1196,6 +1220,1104 @@
                   "pm.test('Status 404', () => pm.response.to.have.status(404));",
                   "const body = pm.response.json();",
                   "pm.test('Error code BOOKING_NOT_FOUND', () => pm.expect(body.code).to.eql('BOOKING_NOT_FOUND'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "TEST-06 Dining Session & Time Limit",
+      "description": "Prerequisite: run database/dev/test-dining-setup.sql once (Arked Meranti peak all day, 1 minute limit, reminder 1 minute before).",
+      "item": [
+        {
+          "name": "TC-06-01 Student 1 holds M05 (peak cafeteria)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/bookings/hold",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "bookings",
+                "hold"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": 1,\n  \"seat_id\": 5,\n  \"latitude\": 1.5582,\n  \"longitude\": 103.639\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set('peakBookingId', body.data.booking_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-06-02 Confirming in peak hour starts a limited session",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/bookings/{{peakBookingId}}/confirm",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "bookings",
+                "{{peakBookingId}}",
+                "confirm"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": 1\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Session is in a peak period', () => pm.expect(body.data.dining_session.is_peak_hour).to.eql(true));",
+                  "pm.test('Time limit is 1 minute (test setup)', () => pm.expect(body.data.dining_session.time_limit_minutes).to.eql(1));",
+                  "pm.test('Message mentions the limit', () => pm.expect(body.message).to.include('peak hour'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-06-03 Student sees remaining dining time",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/dining/sessions/me?user_id=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "dining",
+                "sessions",
+                "me"
+              ],
+              "query": [
+                {
+                  "key": "user_id",
+                  "value": "1"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Session is active', () => pm.expect(body.data.session_status).to.eql('active'));",
+                  "pm.test('Has a time limit', () => pm.expect(body.data.has_time_limit).to.eql(true));",
+                  "pm.test('Remaining time is shown', () => pm.expect(body.data.seconds_left).to.be.within(1, 60));",
+                  "pm.collectionVariables.set('peakSessionId', body.data.session_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-06-04 Cannot check out someone else's session",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/dining/sessions/{{peakSessionId}}/checkout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "dining",
+                "sessions",
+                "{{peakSessionId}}",
+                "checkout"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": 2\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403', () => pm.response.to.have.status(403));",
+                  "const body = pm.response.json();",
+                  "pm.test('Error code NOT_YOUR_SESSION', () => pm.expect(body.code).to.eql('NOT_YOUR_SESSION'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-06-05 Student checks out",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/dining/sessions/{{peakSessionId}}/checkout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "dining",
+                "sessions",
+                "{{peakSessionId}}",
+                "checkout"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": 1\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Session completed', () => pm.expect(body.data.session_status).to.eql('completed'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-06-06 Cannot check out twice",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/dining/sessions/{{peakSessionId}}/checkout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "dining",
+                "sessions",
+                "{{peakSessionId}}",
+                "checkout"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": 1\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 409', () => pm.response.to.have.status(409));",
+                  "const body = pm.response.json();",
+                  "pm.test('Error code INVALID_SESSION_STATUS', () => pm.expect(body.code).to.eql('INVALID_SESSION_STATUS'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-06-07 No current session after checkout",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/dining/sessions/me?user_id=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "dining",
+                "sessions",
+                "me"
+              ],
+              "query": [
+                {
+                  "key": "user_id",
+                  "value": "1"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('No session', () => pm.expect(body.data).to.eql(null));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-06-08 Seat is free after checkout",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/cafeterias/1/seats",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "cafeterias",
+                "1",
+                "seats"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Seat 5 is available', () => pm.expect(body.data.find(s => s.seat_id === 5).status).to.eql('available'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-06-09 Student 2 holds C05 (off-peak cafeteria)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/bookings/hold",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "bookings",
+                "hold"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": 2,\n  \"seat_id\": 17,\n  \"latitude\": 1.5605,\n  \"longitude\": 103.634\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set('offPeakBookingId', body.data.booking_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-06-10 Confirming off-peak starts a session without limit",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/bookings/{{offPeakBookingId}}/confirm",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "bookings",
+                "{{offPeakBookingId}}",
+                "confirm"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": 2\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Not a peak period', () => pm.expect(body.data.dining_session.is_peak_hour).to.eql(false));",
+                  "pm.test('No time limit', () => pm.expect(body.data.dining_session.time_limit_minutes).to.eql(null));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-06-11 Off-peak session has no countdown",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/dining/sessions/me?user_id=2",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "dining",
+                "sessions",
+                "me"
+              ],
+              "query": [
+                {
+                  "key": "user_id",
+                  "value": "2"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('No time limit', () => pm.expect(body.data.has_time_limit).to.eql(false));",
+                  "pm.test('No remaining time field', () => pm.expect(body.data).to.not.have.property('seconds_left'));",
+                  "pm.test('No reminder', () => pm.expect(body.data.reminder_due).to.eql(false));",
+                  "pm.collectionVariables.set('offPeakSessionId', body.data.session_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-06-12 Clean up: student 2 checks out",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/dining/sessions/{{offPeakSessionId}}/checkout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "dining",
+                "sessions",
+                "{{offPeakSessionId}}",
+                "checkout"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": 2\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-06-13 Unknown session",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/dining/sessions/999999/checkout",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "dining",
+                "sessions",
+                "999999",
+                "checkout"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": 1\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 404', () => pm.response.to.have.status(404));",
+                  "const body = pm.response.json();",
+                  "pm.test('Error code SESSION_NOT_FOUND', () => pm.expect(body.code).to.eql('SESSION_NOT_FOUND'));"
+                ]
+              }
+            }
+          ]
+        }
+      ]
+    },
+    {
+      "name": "TEST-07 Dining Reminder & Overdue",
+      "description": "Prerequisite: database/dev/test-dining-setup.sql. TC-07-06 waits 62 seconds for the 1 minute limit to pass.",
+      "item": [
+        {
+          "name": "TC-07-01 Student 1 holds M06 (peak cafeteria)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/bookings/hold",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "bookings",
+                "hold"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": 1,\n  \"seat_id\": 6,\n  \"latitude\": 1.5582,\n  \"longitude\": 103.639\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 201', () => pm.response.to.have.status(201));",
+                  "const body = pm.response.json();",
+                  "pm.collectionVariables.set('overdueBookingId', body.data.booking_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-07-02 Student 1 confirms (1 minute limit)",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/bookings/{{overdueBookingId}}/confirm",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "bookings",
+                "{{overdueBookingId}}",
+                "confirm"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": 1\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-07-03 Reminder is due before the time ends",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/dining/sessions/me?user_id=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "dining",
+                "sessions",
+                "me"
+              ],
+              "query": [
+                {
+                  "key": "user_id",
+                  "value": "1"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Reminder is due (reminder 1 minute before the end)', () => pm.expect(body.data.reminder_due).to.eql(true));",
+                  "pm.test('Reminder is recorded', () => pm.expect(body.data.reminder_sent_at).to.not.eql(null));",
+                  "pm.collectionVariables.set('overdueSessionId', body.data.session_id);"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-07-04 Students cannot see the overdue list",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/dining/overdue?user_id=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "dining",
+                "overdue"
+              ],
+              "query": [
+                {
+                  "key": "user_id",
+                  "value": "1"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403', () => pm.response.to.have.status(403));",
+                  "const body = pm.response.json();",
+                  "pm.test('Error code ADMIN_ONLY', () => pm.expect(body.code).to.eql('ADMIN_ONLY'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-07-05 Session is not overdue yet",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/dining/overdue?user_id=3",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "dining",
+                "overdue"
+              ],
+              "query": [
+                {
+                  "key": "user_id",
+                  "value": "3"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Not in the overdue list', () => pm.expect(body.data.map(s => s.session_id)).to.not.include(Number(pm.collectionVariables.get('overdueSessionId'))));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-07-06 After the time limit the session is overdue (waits 62 s)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/dining/sessions/me?user_id=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "dining",
+                "sessions",
+                "me"
+              ],
+              "query": [
+                {
+                  "key": "user_id",
+                  "value": "1"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Wait until the 1 minute limit has passed",
+                  "setTimeout(() => {}, 62000);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Session is overdue', () => pm.expect(body.data.session_status).to.eql('overdue'));",
+                  "pm.test('Overdue minutes shown', () => pm.expect(body.data.overdue_minutes).to.be.at.least(0));",
+                  "pm.test('No reminder once overdue', () => pm.expect(body.data.reminder_due).to.eql(false));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-07-07 Overdue seat is NOT released automatically",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/cafeterias/1/seats",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "cafeterias",
+                "1",
+                "seats"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Seat 6 is occupied', () => pm.expect(body.data.find(s => s.seat_id === 6).status).to.eql('occupied'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-07-08 Admin sees the overdue session",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/dining/overdue?user_id=3",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "dining",
+                "overdue"
+              ],
+              "query": [
+                {
+                  "key": "user_id",
+                  "value": "3"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "const s = body.data.find(x => x.session_id === Number(pm.collectionVariables.get('overdueSessionId')));",
+                  "pm.test('Session is in the overdue list', () => pm.expect(s).to.not.eql(undefined));",
+                  "pm.test('List shows seat and student', () => { pm.expect(s.seat_number).to.eql('M06'); pm.expect(s.student_id).to.eql('A24CS0001'); });"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-07-09 Students cannot release seats",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/dining/sessions/{{overdueSessionId}}/release",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "dining",
+                "sessions",
+                "{{overdueSessionId}}",
+                "release"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": 2\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 403', () => pm.response.to.have.status(403));",
+                  "const body = pm.response.json();",
+                  "pm.test('Error code ADMIN_ONLY', () => pm.expect(body.code).to.eql('ADMIN_ONLY'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-07-10 Admin releases the seat",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/dining/sessions/{{overdueSessionId}}/release",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "dining",
+                "sessions",
+                "{{overdueSessionId}}",
+                "release"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": 3\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Session released', () => pm.expect(body.data.session_status).to.eql('released'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-07-11 Cannot release twice",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/dining/sessions/{{overdueSessionId}}/release",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "dining",
+                "sessions",
+                "{{overdueSessionId}}",
+                "release"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": 3\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 409', () => pm.response.to.have.status(409));",
+                  "const body = pm.response.json();",
+                  "pm.test('Error code INVALID_SESSION_STATUS', () => pm.expect(body.code).to.eql('INVALID_SESSION_STATUS'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-07-12 Student no longer has a session",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/dining/sessions/me?user_id=1",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "dining",
+                "sessions",
+                "me"
+              ],
+              "query": [
+                {
+                  "key": "user_id",
+                  "value": "1"
+                }
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('No session', () => pm.expect(body.data).to.eql(null));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-07-13 Released seat is free again",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/api/cafeterias/1/seats",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "cafeterias",
+                "1",
+                "seats"
+              ]
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 200', () => pm.response.to.have.status(200));",
+                  "const body = pm.response.json();",
+                  "pm.test('Seat 6 is available', () => pm.expect(body.data.find(s => s.seat_id === 6).status).to.eql('available'));"
+                ]
+              }
+            }
+          ]
+        },
+        {
+          "name": "TC-07-14 Unknown session",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/api/admin/dining/sessions/999999/release",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "api",
+                "admin",
+                "dining",
+                "sessions",
+                "999999",
+                "release"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"user_id\": 3\n}"
+            }
+          },
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('Status 404', () => pm.response.to.have.status(404));",
+                  "const body = pm.response.json();",
+                  "pm.test('Error code SESSION_NOT_FOUND', () => pm.expect(body.code).to.eql('SESSION_NOT_FOUND'));"
                 ]
               }
             }
