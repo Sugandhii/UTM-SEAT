@@ -48,6 +48,7 @@ async function getSeatsByCafeteria(cafeteriaId) {
                 SELECT 1 FROM waiting_list_entries w
                 WHERE w.offered_seat_id = s.seat_id
                   AND w.entry_status = 'offered'
+                  AND w.offer_expires_at > NOW()
             ) AS is_offered
          FROM seats s
          LEFT JOIN bookings b

@@ -159,6 +159,7 @@ async function holdSeat({ userId, seatId, latitude, longitude }) {
             `SELECT entry_id FROM waiting_list_entries
              WHERE offered_seat_id = ?
                AND entry_status = 'offered'
+               AND offer_expires_at > NOW()
                AND user_id <> ?`,
             [seatId, userId]
         );

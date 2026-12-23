@@ -32,6 +32,7 @@ const SEAT_IS_FREE = `
         SELECT 1 FROM waiting_list_entries w
         WHERE w.offered_seat_id = s.seat_id
           AND w.entry_status = 'offered'
+          AND w.offer_expires_at > NOW()
     )
 `;
 
@@ -337,10 +338,22 @@ async function offerSeatsInCafeteria(cafeteriaId) {
     });
 }
 
+// Offers that were not claimed in time become 'expired' (FR-25).
+// Their seats are then free again for the next student in the queue.
+async function expireOffers(connection = db) {
+    await connection.execute(
+        `UPDATE waiting_list_entries
+         SET entry_status = 'expired'
+         WHERE entry_status = 'offered'
+           AND offer_expires_at <= NOW()`
+    );
+}
+
 // Runs the offer process for one cafeteria, or for every cafeteria
 // that has students waiting when no id is given.
 async function processWaitlist(cafeteriaId = null) {
     await releaseExpiredHolds();
+    await expireOffers();
 
     const [rows] = cafeteriaId
         ? await db.execute(
@@ -366,6 +379,9 @@ async function processWaitlist(cafeteriaId = null) {
 // the student then confirms the seat as usual.
 
 async function claimOffer({ entryId, userId, latitude, longitude }) {
+    // An offer whose time is over can no longer be claimed.
+    await expireOffers();
+
     const entry = await findEntryById(entryId);
 
     if (!entry) {
@@ -374,6 +390,14 @@ async function claimOffer({ entryId, userId, latitude, longitude }) {
 
     if (entry.user_id !== userId) {
         throw new HttpError(403, 'NOT_YOUR_ENTRY', 'This waiting list entry belongs to another user.');
+    }
+
+    if (entry.entry_status === 'expired') {
+        throw new HttpError(
+            409,
+            'OFFER_EXPIRED',
+            'Your seat offer has expired and went to the next student. You can join the waiting list again.'
+        );
     }
 
     if (entry.entry_status !== 'offered') {
