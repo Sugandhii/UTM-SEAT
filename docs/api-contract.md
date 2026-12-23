@@ -409,3 +409,198 @@ Location rules are the same as *Hold a seat* (`GEOFENCE_ENABLED`).
 | 409 | `OFFER_EXPIRED` | The claim time ran out and the seat went to the next student |
 | 409 | `INVALID_ENTRY_STATUS` | There is no offer to claim (still `waiting`, already claimed, …) |
 | 400 / 403 | `LOCATION_REQUIRED` / `LOCATION_NOT_VERIFIED` | Geofence is on and the student is not at the cafeteria |
+
+---
+
+## Dining Session, Reminder & Overdue (PB-07, PB-08)
+
+Owner: Muhammad Izdihar · Sprint 2 · Design: `docs/dining-session-design.md`
+
+> **Temporary:** students and admins are identified by `user_id` until login
+> is ready. Admin endpoints accept only users whose `role` is `admin`.
+
+### Rules
+
+- A dining session starts when a booking is **confirmed**.
+- During a **peak period** (`peak_hour_schedules`, PB-06) the session has a time
+  limit from `cafeteria_dining_settings` (default `DINING_TIME_LIMIT_MINUTES`, 30).
+  Outside peak hours there is no limit.
+- `reminder_minutes_before` minutes before the end, `reminder_due` becomes `true`.
+- When the time is up the session becomes `overdue`. **The seat stays occupied**
+  until the student checks out or staff release it.
+- A seat freed by checkout or release is offered to the waiting list first.
+- If `peak_hour_schedules` does not exist yet, every session is off-peak.
+
+### Session statuses
+
+| Status | Meaning |
+|---|---|
+| `active` | Student is using the seat |
+| `overdue` | Time limit passed, not checked out |
+| `completed` | Student checked out (or cancelled the confirmed booking) |
+| `released` | Staff released the seat |
+
+### Change to *Confirm a held seat*
+
+`POST /api/bookings/:bookingId/confirm` now also returns the new session:
+
+```json
+{
+  "success": true,
+  "message": "Booking confirmed. It is peak hour, so you have 30 minutes. Enjoy your meal!",
+  "data": {
+    "booking_id": 7,
+    "booking_status": "confirmed",
+    "...": "...",
+    "dining_session": {
+      "is_peak_hour": true,
+      "peak_period_name": "Lunch",
+      "time_limit_minutes": 30
+    }
+  }
+}
+```
+
+---
+
+### 1. My dining session
+
+`GET /api/dining/sessions/me?user_id=1`
+
+**Success – 200** – `data` is the `active` or `overdue` session, or `null`.
+
+```json
+{
+  "success": true,
+  "data": {
+    "session_id": 3,
+    "booking_id": 7,
+    "seat_number": "M05",
+    "cafeteria_id": 1,
+    "cafeteria_name": "Arked Meranti",
+    "session_status": "active",
+    "is_peak_hour": true,
+    "peak_period_name": "Lunch",
+    "time_limit_minutes": 30,
+    "has_time_limit": true,
+    "started_at": "2026-12-23T04:00:00.000Z",
+    "ends_at": "2026-12-23T04:30:00.000Z",
+    "seconds_left": 1500,
+    "reminder_minutes_before": 5,
+    "reminder_due": false,
+    "reminder_sent_at": null,
+    "overdue_at": null,
+    "ended_at": null
+  }
+}
+```
+
+- `seconds_left` appears only when `has_time_limit` is `true` and the session is running.
+- `overdue_minutes` appears only when `session_status` is `overdue`.
+
+---
+
+### 2. Check out
+
+`POST /api/dining/sessions/:sessionId/checkout`
+
+```json
+{ "user_id": 1 }
+```
+
+Works for `active` and `overdue` sessions. The booking becomes `completed` and the seat `available`.
+
+**Success – 200** – `data` is the session with `"session_status": "completed"`.
+
+**Errors**
+
+| HTTP | code | When |
+|---|---|---|
+| 403 | `NOT_YOUR_SESSION` | Session belongs to another student |
+| 404 | `SESSION_NOT_FOUND` | Session does not exist |
+| 409 | `INVALID_SESSION_STATUS` | Session has already ended |
+
+---
+
+### 3. Overdue sessions (staff)
+
+`GET /api/admin/dining/overdue?user_id=3`
+`GET /api/admin/dining/overdue?user_id=3&cafeteria_id=1`
+
+**Success – 200**
+
+```json
+{
+  "success": true,
+  "count": 1,
+  "data": [
+    {
+      "session_id": 3,
+      "cafeteria_id": 1,
+      "cafeteria_name": "Arked Meranti",
+      "seat_id": 5,
+      "seat_number": "M05",
+      "user_id": 1,
+      "full_name": "Test Student One",
+      "student_id": "A24CS0001",
+      "time_limit_minutes": 30,
+      "started_at": "2026-12-23T04:00:00.000Z",
+      "ends_at": "2026-12-23T04:30:00.000Z",
+      "overdue_at": "2026-12-23T04:30:00.000Z",
+      "overdue_minutes": 7
+    }
+  ]
+}
+```
+
+**Errors**
+
+| HTTP | code | When |
+|---|---|---|
+| 400 | `INVALID_INPUT` | `user_id` or `cafeteria_id` not a number |
+| 403 | `ADMIN_ONLY` | User is not an administrator |
+
+---
+
+### 4. Release a seat (staff)
+
+`POST /api/admin/dining/sessions/:sessionId/release`
+
+```json
+{ "user_id": 3 }
+```
+
+Staff first confirm the seat is empty. Works for `active` and `overdue` sessions.
+The session becomes `released` (`released_by` = admin), the booking `completed`,
+the seat `available`, and the seat is offered to the waiting list.
+
+**Success – 200**
+
+```json
+{
+  "success": true,
+  "message": "Seat M05 at Arked Meranti has been released.",
+  "data": { "session_id": 3, "session_status": "released", "...": "..." }
+}
+```
+
+**Errors**
+
+| HTTP | code | When |
+|---|---|---|
+| 403 | `ADMIN_ONLY` | User is not an administrator |
+| 404 | `SESSION_NOT_FOUND` | Session does not exist |
+| 409 | `INVALID_SESSION_STATUS` | Session has already ended |
+
+---
+
+### Testing
+
+Postman folders **TEST-06** and **TEST-07** need the test setup first:
+
+```
+database/dev/test-dining-setup.sql
+```
+
+It makes Arked Meranti a peak cafeteria all day with a 1 minute limit
+(undo steps are at the bottom of that file). TC-07-06 waits 62 seconds.
