@@ -1,6 +1,7 @@
 const db = require('../config/db');
 const { HttpError } = require('../utils/httpError');
 const { verifyLocation } = require('./locationService');
+const { startSession } = require('./diningService');
 
 // How long a seat stays held before the student must confirm.
 // Can be changed in .env (HOLD_DURATION_MINUTES=5).
@@ -272,7 +273,13 @@ async function confirmBooking({ bookingId, userId }) {
             [booking.seat_id]
         );
 
-        return formatBooking(await findBookingById(bookingId, connection));
+        // Start the dining session (with a time limit in peak hours).
+        const session = await startSession(bookingId, connection);
+
+        return {
+            ...formatBooking(await findBookingById(bookingId, connection)),
+            dining_session: session
+        };
     });
 }
 

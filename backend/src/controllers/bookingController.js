@@ -49,9 +49,14 @@ async function confirmBooking(req, res) {
 
         const booking = await bookingService.confirmBooking({ bookingId, userId });
 
+        const session = booking.dining_session;
+        const message = session.time_limit_minutes
+            ? `Booking confirmed. It is peak hour, so you have ${session.time_limit_minutes} minute${session.time_limit_minutes === 1 ? '' : 's'}. Enjoy your meal!`
+            : 'Booking confirmed. Enjoy your meal!';
+
         res.status(200).json({
             success: true,
-            message: 'Booking confirmed. Enjoy your meal!',
+            message,
             data: booking
         });
     } catch (error) {
