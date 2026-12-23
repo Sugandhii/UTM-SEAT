@@ -245,3 +245,167 @@ Works for `held` and `confirmed` bookings. The seat becomes `available` again.
 | HTTP | code | When |
 |---|---|---|
 | 400 | `INVALID_INPUT` | `user_id` missing or not a number |
+
+---
+
+## Digital Waiting List (PB-09)
+
+Owner: Muhammad Izdihar · Sprint 2 · Design: `docs/waiting-list-design.md`
+
+> **Temporary:** like the booking API, the student is identified by `user_id`
+> until login is ready.
+
+### Rules
+
+- A student can join only when the cafeteria has **no available seats**.
+- One active entry per student, and not while holding or using a seat.
+- Queue order is **first in, first out**.
+- A freed seat is offered to the first `waiting` student and reserved for them
+  for `WAITLIST_OFFER_MINUTES` (default **3**, set in `.env`).
+- An unclaimed offer becomes `expired` and the seat goes to the next student.
+- Claiming creates a normal seat **hold**; the student then confirms it with
+  `POST /api/bookings/:bookingId/confirm`.
+- A student who holds any seat is removed from the queue automatically.
+
+### Entry statuses
+
+| Status | Meaning |
+|---|---|
+| `waiting` | In the queue |
+| `offered` | A seat is reserved for this student, waiting to be claimed |
+| `claimed` | Offer accepted, a hold was created |
+| `expired` | Offer not claimed in time |
+| `cancelled` | Student left the queue |
+
+While a seat is offered, the seat map shows it as `held`.
+
+---
+
+### 1. Join the waiting list
+
+`POST /api/waitlist/join`
+
+```json
+{ "user_id": 1, "cafeteria_id": 3 }
+```
+
+**Success – 201**
+
+```json
+{
+  "success": true,
+  "message": "You joined the waiting list. Your position: 1.",
+  "data": {
+    "entry_id": 4,
+    "user_id": 1,
+    "cafeteria_id": 3,
+    "cafeteria_name": "Arked Lestari",
+    "entry_status": "waiting",
+    "offered_seat_id": null,
+    "offered_seat_number": null,
+    "offer_expires_at": null,
+    "booking_id": null,
+    "queue_position": 1,
+    "waiting_count": 1,
+    "created_at": "2026-12-23T00:40:04.000Z",
+    "updated_at": "2026-12-23T00:40:04.000Z"
+  }
+}
+```
+
+**Errors**
+
+| HTTP | code | When |
+|---|---|---|
+| 400 | `INVALID_INPUT` | `user_id` or `cafeteria_id` missing or not a number |
+| 404 | `USER_NOT_FOUND` | User does not exist |
+| 404 | `CAFETERIA_NOT_FOUND` | Cafeteria does not exist or is inactive |
+| 409 | `SEATS_AVAILABLE` | The cafeteria still has free seats – book directly |
+| 409 | `ALREADY_IN_WAITLIST` | The student already has an active entry |
+| 409 | `USER_HAS_ACTIVE_BOOKING` | The student already holds or uses a seat |
+
+---
+
+### 2. My queue status
+
+`GET /api/waitlist/me?user_id=1`
+
+Also gives out any free seats first, so a new offer shows up here.
+
+**Success – 200** – `data` is the active entry (`waiting` or `offered`), or `null`.
+
+- `waiting`: includes `queue_position` and `waiting_count`.
+- `offered`: includes `offered_seat_id`, `offered_seat_number` and `offer_seconds_left`.
+
+```json
+{
+  "success": true,
+  "data": {
+    "entry_id": 4,
+    "cafeteria_name": "Arked Lestari",
+    "entry_status": "offered",
+    "offered_seat_id": 26,
+    "offered_seat_number": "L06",
+    "offer_expires_at": "2026-12-23T00:43:04.000Z",
+    "offer_seconds_left": 172,
+    "...": "..."
+  }
+}
+```
+
+---
+
+### 3. Leave the waiting list
+
+`POST /api/waitlist/:entryId/leave`
+
+```json
+{ "user_id": 1 }
+```
+
+Works for `waiting` and `offered` entries (declining an offer).
+
+**Success – 200** – `data` is the entry with `"entry_status": "cancelled"`.
+
+**Errors**
+
+| HTTP | code | When |
+|---|---|---|
+| 403 | `NOT_YOUR_ENTRY` | Entry belongs to another student |
+| 404 | `ENTRY_NOT_FOUND` | Entry does not exist |
+| 409 | `INVALID_ENTRY_STATUS` | Entry is no longer active |
+
+---
+
+### 4. Claim a seat offer
+
+`POST /api/waitlist/:entryId/claim`
+
+```json
+{ "user_id": 1, "latitude": 1.5625, "longitude": 103.63 }
+```
+
+Location rules are the same as *Hold a seat* (`GEOFENCE_ENABLED`).
+
+**Success – 201**
+
+```json
+{
+  "success": true,
+  "message": "Seat L06 is now held for you. Please confirm it before the time runs out.",
+  "data": {
+    "entry": { "entry_id": 4, "entry_status": "claimed", "booking_id": 9, "...": "..." },
+    "booking": { "booking_id": 9, "seat_number": "L06", "booking_status": "held", "hold_seconds_left": 300, "...": "..." }
+  }
+}
+```
+
+**Errors**
+
+| HTTP | code | When |
+|---|---|---|
+| 403 | `NOT_YOUR_ENTRY` | Entry belongs to another student |
+| 404 | `ENTRY_NOT_FOUND` | Entry does not exist |
+| 409 | `OFFER_EXPIRED` | The claim time ran out and the seat went to the next student |
+| 409 | `INVALID_ENTRY_STATUS` | There is no offer to claim (still `waiting`, already claimed, …) |
+| 400 / 403 | `LOCATION_REQUIRED` / `LOCATION_NOT_VERIFIED` | Geofence is on and the student is not at the cafeteria |
