@@ -11,6 +11,7 @@ const db = require('./config/db');
 const seatRoutes = require('./routes/seatRoutes');
 const bookingRoutes = require('./routes/bookingRoutes');
 const waitlistRoutes = require('./routes/waitlistRoutes');
+const diningRoutes = require('./routes/diningRoutes');
 
 const app = express();
 
@@ -21,6 +22,7 @@ app.use(express.json());
 app.use('/api', seatRoutes);
 app.use('/api/bookings', bookingRoutes);
 app.use('/api/waitlist', waitlistRoutes);
+app.use('/api/dining', diningRoutes);
 
 // untuk test backend
 app.get('/', (req, res) => {

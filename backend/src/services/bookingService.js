@@ -310,6 +310,14 @@ async function cancelBooking({ bookingId, userId }) {
                  WHERE seat_id = ? AND seat_status = 'occupied'`,
                 [booking.seat_id]
             );
+
+            // The student left the seat: close the dining session too.
+            await connection.execute(
+                `UPDATE dining_sessions
+                 SET session_status = 'completed', ended_at = NOW()
+                 WHERE booking_id = ? AND session_status IN ('active', 'overdue')`,
+                [bookingId]
+            );
         }
 
         return formatBooking(await findBookingById(bookingId, connection));

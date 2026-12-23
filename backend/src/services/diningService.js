@@ -105,8 +105,158 @@ async function startSession(bookingId, connection = db) {
     };
 }
 
+// Columns returned to the client for a session.
+const SESSION_COLUMNS = `
+    d.session_id,
+    d.booking_id,
+    d.user_id,
+    d.seat_id,
+    s.seat_number,
+    d.cafeteria_id,
+    c.cafeteria_name,
+    d.session_status,
+    d.is_peak_hour,
+    d.peak_period_name,
+    d.time_limit_minutes,
+    d.started_at,
+    d.ends_at,
+    TIMESTAMPDIFF(SECOND, NOW(), d.ends_at) AS seconds_left,
+    d.ended_at
+`;
+
+async function findSessionById(sessionId, connection = db) {
+    const [rows] = await connection.execute(
+        `SELECT ${SESSION_COLUMNS}
+         FROM dining_sessions d
+         JOIN seats s ON s.seat_id = d.seat_id
+         JOIN cafeterias c ON c.cafeteria_id = d.cafeteria_id
+         WHERE d.session_id = ?`,
+        [sessionId]
+    );
+
+    return rows[0] || null;
+}
+
+function formatSession(session) {
+    if (!session) return null;
+
+    const result = {
+        ...session,
+        is_peak_hour: Boolean(session.is_peak_hour),
+        has_time_limit: session.time_limit_minutes !== null
+    };
+
+    // Remaining time only for a running session with a limit (FR-17).
+    if (result.has_time_limit && ['active', 'overdue'].includes(session.session_status)) {
+        result.seconds_left = Math.max(0, Number(session.seconds_left));
+    } else {
+        delete result.seconds_left;
+    }
+
+    return result;
+}
+
+// Runs the work inside one database transaction (all or nothing).
+async function withTransaction(work) {
+    const connection = await db.getConnection();
+
+    try {
+        await connection.beginTransaction();
+        const result = await work(connection);
+        await connection.commit();
+        return result;
+    } catch (error) {
+        await connection.rollback();
+        throw error;
+    } finally {
+        connection.release();
+    }
+}
+
+// Ends a session and frees its seat. Used by checkout (student),
+// cancelling a confirmed booking, and the staff release.
+async function endSession(connection, session, { sessionStatus, releasedBy = null }) {
+    await connection.execute(
+        `UPDATE dining_sessions
+         SET session_status = ?, ended_at = NOW(), released_by = ?
+         WHERE session_id = ?`,
+        [sessionStatus, releasedBy, session.session_id]
+    );
+
+    await connection.execute(
+        `UPDATE bookings SET booking_status = 'completed'
+         WHERE booking_id = ? AND booking_status = 'confirmed'`,
+        [session.booking_id]
+    );
+
+    await connection.execute(
+        `UPDATE seats SET seat_status = 'available'
+         WHERE seat_id = ? AND seat_status = 'occupied'`,
+        [session.seat_id]
+    );
+}
+
+// -----------------------------------------------------
+// 2. THE STUDENT'S CURRENT SESSION + REMAINING TIME  (FR-17)
+// -----------------------------------------------------
+async function getMySession(userId) {
+    const [rows] = await db.execute(
+        `SELECT session_id FROM dining_sessions
+         WHERE user_id = ? AND session_status IN ('active', 'overdue')
+         ORDER BY session_id DESC
+         LIMIT 1`,
+        [userId]
+    );
+
+    if (rows.length === 0) {
+        return null;
+    }
+
+    return formatSession(await findSessionById(rows[0].session_id));
+}
+
+// -----------------------------------------------------
+// 3. CHECKOUT: THE STUDENT LEAVES THE SEAT
+// -----------------------------------------------------
+async function checkout({ sessionId, userId }) {
+    return withTransaction(async (connection) => {
+        const [rows] = await connection.execute(
+            `SELECT session_id, booking_id, user_id, seat_id, cafeteria_id, session_status
+             FROM dining_sessions
+             WHERE session_id = ?
+             FOR UPDATE`,
+            [sessionId]
+        );
+
+        const session = rows[0];
+
+        if (!session) {
+            throw new HttpError(404, 'SESSION_NOT_FOUND', 'Dining session not found.');
+        }
+
+        if (session.user_id !== userId) {
+            throw new HttpError(403, 'NOT_YOUR_SESSION', 'This dining session belongs to another user.');
+        }
+
+        if (!['active', 'overdue'].includes(session.session_status)) {
+            throw new HttpError(
+                409,
+                'INVALID_SESSION_STATUS',
+                `This session has already ended. Current status: ${session.session_status}.`
+            );
+        }
+
+        await endSession(connection, session, { sessionStatus: 'completed' });
+
+        return formatSession(await findSessionById(sessionId, connection));
+    });
+}
+
 module.exports = {
     getCurrentPeakPeriod,
     getDiningSettings,
-    startSession
+    startSession,
+    endSession,
+    getMySession,
+    checkout
 };
