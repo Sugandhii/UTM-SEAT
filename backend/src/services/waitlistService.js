@@ -5,7 +5,7 @@
 
 const db = require('../config/db');
 const { HttpError } = require('../utils/httpError');
-const { releaseExpiredHolds } = require('./bookingService');
+const { releaseExpiredHolds, holdSeat } = require('./bookingService');
 
 // How long a student has to claim an offered seat.
 // Can be changed in .env (WAITLIST_OFFER_MINUTES=3).
@@ -273,7 +273,7 @@ async function leaveWaitlist({ entryId, userId }) {
             [entryId]
         );
 
-        return findEntryById(entryId, connection);
+        return formatEntry(await findEntryById(entryId, connection), connection);
     });
 }
 
@@ -358,11 +358,60 @@ async function processWaitlist(cafeteriaId = null) {
     }
 }
 
+// -----------------------------------------------------
+// 5. CLAIM AN OFFERED SEAT
+// -----------------------------------------------------
+//
+// Claiming turns the offer into a normal seat hold (Sprint 1 flow):
+// the student then confirms the seat as usual.
+
+async function claimOffer({ entryId, userId, latitude, longitude }) {
+    const entry = await findEntryById(entryId);
+
+    if (!entry) {
+        throw new HttpError(404, 'ENTRY_NOT_FOUND', 'Waiting list entry not found.');
+    }
+
+    if (entry.user_id !== userId) {
+        throw new HttpError(403, 'NOT_YOUR_ENTRY', 'This waiting list entry belongs to another user.');
+    }
+
+    if (entry.entry_status !== 'offered') {
+        throw new HttpError(
+            409,
+            'INVALID_ENTRY_STATUS',
+            `There is no seat offer to claim. Current status: ${entry.entry_status}.`
+        );
+    }
+
+    // The offer keeps the seat reserved for this student, so holdSeat
+    // lets them take it. It also checks the GPS location as usual.
+    const booking = await holdSeat({
+        userId,
+        seatId: entry.offered_seat_id,
+        latitude,
+        longitude
+    });
+
+    await db.execute(
+        `UPDATE waiting_list_entries
+         SET entry_status = 'claimed', booking_id = ?
+         WHERE entry_id = ?`,
+        [booking.booking_id, entryId]
+    );
+
+    return {
+        entry: await formatEntry(await findEntryById(entryId)),
+        booking
+    };
+}
+
 module.exports = {
     WAITLIST_OFFER_MINUTES,
     countAvailableSeats,
     joinWaitlist,
     getMyEntry,
     leaveWaitlist,
-    processWaitlist
+    processWaitlist,
+    claimOffer
 };

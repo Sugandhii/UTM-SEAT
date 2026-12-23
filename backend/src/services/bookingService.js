@@ -195,6 +195,14 @@ async function holdSeat({ userId, seatId, latitude, longitude }) {
             ]
         );
 
+        // A student who now has a seat no longer needs to wait in a queue.
+        await connection.execute(
+            `UPDATE waiting_list_entries
+             SET entry_status = 'cancelled'
+             WHERE user_id = ? AND entry_status = 'waiting'`,
+            [userId]
+        );
+
         const booking = await findBookingById(result.insertId, connection);
         return formatBooking(booking);
     });

@@ -1,5 +1,5 @@
 const waitlistService = require('../services/waitlistService');
-const { sendError, parseId } = require('../utils/httpError');
+const { sendError, parseId, parseCoordinate } = require('../utils/httpError');
 
 // TEMPORARY: until login is ready, the student's user_id is sent by the
 // client (JSON body for POST, ?user_id= for GET). Same as bookingController.
@@ -62,8 +62,30 @@ async function leaveWaitlist(req, res) {
     }
 }
 
+// POST /api/waitlist/:entryId/claim
+// Body: { "user_id": 1, "latitude": 1.5582, "longitude": 103.639 }
+async function claimOffer(req, res) {
+    try {
+        const userId = getCurrentUserId(req);
+        const entryId = parseId(req.params.entryId, 'entryId');
+        const latitude = parseCoordinate(req.body?.latitude, 'latitude', 90);
+        const longitude = parseCoordinate(req.body?.longitude, 'longitude', 180);
+
+        const result = await waitlistService.claimOffer({ entryId, userId, latitude, longitude });
+
+        res.status(201).json({
+            success: true,
+            message: `Seat ${result.booking.seat_number} is now held for you. Please confirm it before the time runs out.`,
+            data: result
+        });
+    } catch (error) {
+        sendError(res, error, 'Failed to claim the seat offer.');
+    }
+}
+
 module.exports = {
     joinWaitlist,
     getMyEntry,
-    leaveWaitlist
+    leaveWaitlist,
+    claimOffer
 };

@@ -7,5 +7,6 @@ const waitlistController = require('../controllers/waitlistController');
 router.post('/join', waitlistController.joinWaitlist);
 router.get('/me', waitlistController.getMyEntry);
 router.post('/:entryId/leave', waitlistController.leaveWaitlist);
+router.post('/:entryId/claim', waitlistController.claimOffer);
 
 module.exports = router;
