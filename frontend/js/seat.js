@@ -26,6 +26,7 @@ const state = {
     session: null,           // the student's dining session (after confirming)
     sessionEndsAt: null,     // time (ms) when the dining time limit ends
     sessionTimer: null,
+    reminderShownFor: null,  // session id whose reminder was already shown
     holdSeat: null,          // seat chosen in the popup
     holdExpiresAt: null,     // time (ms) when the current hold ends
     countdownTimer: null,
@@ -641,6 +642,11 @@ function renderSessionText() {
         return;
     }
 
+    // Reminder a few minutes before the end (FR-18), once per session.
+    if (secondsLeft <= session.reminder_minutes_before * 60 && state.reminderShownFor !== session.session_id) {
+        showDiningReminder(session, minutes, seconds);
+    }
+
     el.bookingText.append(`${booking.cafeteria_name} · Peak hour · Time left `);
     const time = document.createElement('span');
     time.className = `countdown${secondsLeft <= 60 ? ' is-urgent' : ''}`;
@@ -668,12 +674,42 @@ function setSession(session) {
     state.sessionTimer = null;
 
     if (session && session.has_time_limit) {
+        askNotificationPermission();
+
         // Count down from what the server says, not the computer clock
         state.sessionEndsAt = Date.now() + session.seconds_left * 1000;
         state.sessionTimer = setInterval(renderSessionText, 1000);
     }
 
     renderBookingBar();
+}
+
+// Shows the reminder in the page and, if the student allowed it,
+// as a browser notification (works even when the tab is in the background).
+function showDiningReminder(session, minutes, seconds) {
+    state.reminderShownFor = session.session_id;
+
+    const text = `Only ${minutes}:${seconds} left at seat ${session.seat_number}. Please finish and check out soon.`;
+    showMessage(text, 'warning');
+
+    try {
+        if ('Notification' in window && Notification.permission === 'granted') {
+            new Notification('UTM SE&AT – dining time almost up', { body: text });
+        }
+    } catch (error) {
+        // Notifications not supported here: the in-page message is enough
+    }
+}
+
+// Ask once for permission to show browser notifications.
+function askNotificationPermission() {
+    try {
+        if ('Notification' in window && Notification.permission === 'default') {
+            Notification.requestPermission();
+        }
+    } catch (error) {
+        // ignore
+    }
 }
 
 async function checkoutSession() {

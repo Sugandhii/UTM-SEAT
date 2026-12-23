@@ -121,6 +121,8 @@ const SESSION_COLUMNS = `
     d.started_at,
     d.ends_at,
     TIMESTAMPDIFF(SECOND, NOW(), d.ends_at) AS seconds_left,
+    COALESCE(ds.reminder_minutes_before, ${DEFAULT_REMINDER_MINUTES}) AS reminder_minutes_before,
+    d.reminder_sent_at,
     d.ended_at
 `;
 
@@ -130,6 +132,7 @@ async function findSessionById(sessionId, connection = db) {
          FROM dining_sessions d
          JOIN seats s ON s.seat_id = d.seat_id
          JOIN cafeterias c ON c.cafeteria_id = d.cafeteria_id
+         LEFT JOIN cafeteria_dining_settings ds ON ds.cafeteria_id = d.cafeteria_id
          WHERE d.session_id = ?`,
         [sessionId]
     );
@@ -152,6 +155,14 @@ function formatSession(session) {
     } else {
         delete result.seconds_left;
     }
+
+    // Reminder is due in the last minutes of an active, limited session (FR-18).
+    result.reminder_due = Boolean(
+        result.has_time_limit &&
+        session.session_status === 'active' &&
+        result.seconds_left > 0 &&
+        result.seconds_left <= session.reminder_minutes_before * 60
+    );
 
     return result;
 }
@@ -212,7 +223,19 @@ async function getMySession(userId) {
         return null;
     }
 
-    return formatSession(await findSessionById(rows[0].session_id));
+    const session = formatSession(await findSessionById(rows[0].session_id));
+
+    // Record when the reminder was first given to the student (FR-18).
+    if (session.reminder_due && !session.reminder_sent_at) {
+        await db.execute(
+            `UPDATE dining_sessions SET reminder_sent_at = NOW()
+             WHERE session_id = ? AND reminder_sent_at IS NULL`,
+            [session.session_id]
+        );
+        session.reminder_sent_at = new Date();
+    }
+
+    return session;
 }
 
 // -----------------------------------------------------
