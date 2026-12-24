@@ -133,30 +133,34 @@ function deleteCafe(id) {
   renderSeats();
 }
 
-document.getElementById("cafeForm").addEventListener("submit", function (e) {
+document.getElementById("cafeForm").addEventListener("submit", async function (e) {
   e.preventDefault();
-  const data = {
-    name: document.getElementById("fName").value.trim(),
-    location: document.getElementById("fLocation").value.trim(),
-    hours: document.getElementById("fHours").value.trim(),
-    status: document.getElementById("fStatus").value,
-  };
-  const total = parseInt(document.getElementById("fSeats").value, 10);
+  const name = document.getElementById("fName").value.trim();
+  const description = document.getElementById("fLocation").value.trim();
 
-  if (editingId) {
-    const cafe = cafes.find(c => c.id === editingId);
-    const fresh = generateSeats(total, 0);
-    // keep the state of existing seats when the total changes
-    fresh.forEach((s, i) => { if (cafe.seats[i]) s.state = cafe.seats[i].state; });
-    Object.assign(cafe, data, { seats: fresh });
-  } else {
-    cafes.push({ id: nextId, ...data, seats: generateSeats(total, 0) });
-    selectedId = nextId;
-    nextId++;
+  if (!name) {
+    alert("Name is required.");
+    return;
   }
-  closeModal();
-  renderCafes();
-  renderSeats();
+
+  try {
+    if (editingId) {
+      alert("Edit will be connected in the next step.");
+      return;
+    }
+    const res = await fetch(API_URL, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ name, description }),
+    });
+    const json = await res.json();
+    if (!json.success) throw new Error(json.message);
+
+    closeModal();
+    await loadCafes();
+  } catch (err) {
+    alert("Could not save: " + err.message);
+  }
 });
 
 document.getElementById("addCafeBtn").addEventListener("click", () => openModal());

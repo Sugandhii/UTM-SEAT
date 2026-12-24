@@ -25,4 +25,25 @@ router.get('/', async (req, res) => {
     }
 });
 
+// POST /api/admin/cafeterias -> add a cafeteria
+router.post('/', async (req, res) => {
+    try {
+        const name = (req.body.name || '').trim();
+        const description = (req.body.description || '').trim();
+
+        if (!name) {
+            return res.status(400).json({ success: false, message: 'Name is required' });
+        }
+
+        const [result] = await db.query(
+            'INSERT INTO cafeterias (cafeteria_name, description) VALUES (?, ?)',
+            [name, description || null]
+        );
+
+        res.status(201).json({ success: true, cafeteria_id: result.insertId });
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ success: false, message: 'Failed to add cafeteria' });
+    }
+});
 module.exports = router;
