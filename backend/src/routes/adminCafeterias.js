@@ -46,4 +46,31 @@ router.post('/', async (req, res) => {
         res.status(500).json({ success: false, message: 'Failed to add cafeteria' });
     }
 });
+
+// PUT /api/admin/cafeterias/:id -> edit a cafeteria
+router.put('/:id', async (req, res) => {
+    try {
+        const id = parseInt(req.params.id, 10);
+        const name = (req.body.name || '').trim();
+        const description = (req.body.description || '').trim();
+
+        if (!name) {
+            return res.status(400).json({ success: false, message: 'Name is required' });
+        }
+
+        const [result] = await db.query(
+            'UPDATE cafeterias SET cafeteria_name = ?, description = ? WHERE cafeteria_id = ?',
+            [name, description || null, id]
+        );
+
+        if (result.affectedRows === 0) {
+            return res.status(404).json({ success: false, message: 'Cafeteria not found' });
+        }
+
+        res.json({ success: true });
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ success: false, message: 'Failed to update cafeteria' });
+    }
+});
 module.exports = router;

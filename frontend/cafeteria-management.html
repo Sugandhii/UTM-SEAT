@@ -60,12 +60,8 @@
         <label>Location
           <input type="text" id="fLocation" required>
         </label>
-        <label>Total seats
-          <input type="number" id="fSeats" min="1" max="200" required>
-        </label>
-        <label>Opening hours
-          <input type="text" id="fHours" placeholder="e.g. 7:00 AM - 10:00 PM" required>
-        </label>
+          <input type="hidden" id="fSeats" value="1">
+          <input type="hidden" id="fHours" value="-">
         <label>Status
           <select id="fStatus">
             <option value="Open">Open</option>

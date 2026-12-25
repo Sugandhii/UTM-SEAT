@@ -144,12 +144,9 @@ document.getElementById("cafeForm").addEventListener("submit", async function (e
   }
 
   try {
-    if (editingId) {
-      alert("Edit will be connected in the next step.");
-      return;
-    }
-    const res = await fetch(API_URL, {
-      method: "POST",
+    const isEdit = Boolean(editingId);
+    const res = await fetch(isEdit ? `${API_URL}/${editingId}` : API_URL, {
+      method: isEdit ? "PUT" : "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name, description }),
     });
