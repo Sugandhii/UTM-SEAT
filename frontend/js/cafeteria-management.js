@@ -9,7 +9,7 @@ function generateSeats(total, occupied) {
 }
 
 let nextId = 4;
-let selectedId = 1;
+let selectedId = parseInt(localStorage.getItem("selectedCafeId"), 10) || 1;
 let editingId = null;
 
 const API_URL = "http://localhost:3000/api/admin/cafeterias";
@@ -33,7 +33,9 @@ async function loadCafes() {
       })),
     }));
 
-    selectedId = cafes.length ? cafes[0].id : null;
+    const stillThere = cafes.some(c => c.id === selectedId);
+if (!stillThere) selectedId = cafes.length ? cafes[0].id : null;
+try { localStorage.setItem("selectedCafeId", selectedId); } catch (e) {}
     nextId = cafes.reduce((m, c) => Math.max(m, c.id), 0) + 1;
     renderCafes();
     renderSeats();
@@ -91,6 +93,7 @@ function renderSeats() {
 
 function selectCafe(id) {
   selectedId = id;
+  try { localStorage.setItem("selectedCafeId", selectedId); } catch (e) {}
   renderCafes();
   renderSeats();
   document.getElementById("seatGrid").scrollIntoView({ behavior: "smooth" });
@@ -150,8 +153,18 @@ document.getElementById("cafeForm").addEventListener("submit", async function (e
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name, description }),
     });
-    const json = await res.json();
+        const json = await res.json();
     if (!json.success) throw new Error(json.message);
+
+    const savedId = isEdit ? editingId : json.cafeteria_id;
+    const isActive = document.getElementById("fStatus").value === "Open";
+    const statusRes = await fetch(`${API_URL}/${savedId}/status`, {
+      method: "PATCH",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ is_active: isActive }),
+    });
+    const statusJson = await statusRes.json();
+    if (!statusJson.success) throw new Error(statusJson.message);
 
     closeModal();
     await loadCafes();
@@ -164,6 +177,7 @@ document.getElementById("addCafeBtn").addEventListener("click", () => openModal(
 document.getElementById("cancelModal").addEventListener("click", closeModal);
 document.getElementById("cafeSelect").addEventListener("change", e => {
   selectedId = parseInt(e.target.value, 10);
+  try { localStorage.setItem("selectedCafeId", selectedId); } catch (e) {}
   renderSeats();
 });
 

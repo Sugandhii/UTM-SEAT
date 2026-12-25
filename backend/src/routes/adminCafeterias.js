@@ -73,4 +73,26 @@ router.put('/:id', async (req, res) => {
         res.status(500).json({ success: false, message: 'Failed to update cafeteria' });
     }
 });
+
+// PATCH /api/admin/cafeterias/:id/status -> activate or deactivate
+router.patch('/:id/status', async (req, res) => {
+    try {
+        const id = parseInt(req.params.id, 10);
+        const isActive = req.body.is_active ? 1 : 0;
+
+        const [result] = await db.query(
+            'UPDATE cafeterias SET is_active = ? WHERE cafeteria_id = ?',
+            [isActive, id]
+        );
+
+        if (result.affectedRows === 0) {
+            return res.status(404).json({ success: false, message: 'Cafeteria not found' });
+        }
+
+        res.json({ success: true });
+    } catch (error) {
+        console.error(error);
+        res.status(500).json({ success: false, message: 'Failed to update status' });
+    }
+});
 module.exports = router;
