@@ -61,7 +61,6 @@ function renderCafes() {
       <div class="card-actions">
         <button class="btn-small" onclick="selectCafe(${c.id})">View seats</button>
         <button class="btn-small" onclick="openModal(${c.id})">Edit</button>
-        <button class="btn-small danger" onclick="deleteCafe(${c.id})">Delete</button>
       </div>
     </div>`).join("") || "<p>No cafeterias yet. Click “Add Cafeteria”.</p>";
 
