@@ -1,12 +1,16 @@
-# depedencies
+# Dependencies
 node_modules/
+**/node_modules/
 
-# environment variables
-backend/.env
+# Environment variables
+.env
+.env.*
+!.env.example
 
-# logs
+# Logs
 *.log
+npm-debug.log*
 
-# os files
+# OS files
 .DS_Store
 Thumbs.db

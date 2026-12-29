@@ -1,224 +1,372 @@
 
-// ==============================
-// PAGE NAVIGATION
-// ==============================
+// ======================================
+// UTM SE&AT - USER MANAGEMENT
+// ======================================
 
-function showPage(pageId) {
-    const user = getUser();
+// DOM ELEMENTS
+const authView = document.getElementById("authView");
+const dashboardView = document.getElementById("dashboardView");
 
-    // Protect pages that require login
-    const protectedPages = [
-        "studentSection",
-        "profileSection",
-        "adminSection",
-        "usersSection"
-    ];
+const loginForm = document.getElementById("loginForm");
+const registerForm = document.getElementById("registerForm");
+const profileForm = document.getElementById("profileForm");
 
-    if (protectedPages.includes(pageId) && !requireLogin()) {
-        return;
-    }
+const alertBox = document.getElementById("alertBox");
+const profileAlert = document.getElementById("profileAlert");
 
-    // Protect admin pages
-    if (
-        ["adminSection", "usersSection"].includes(pageId) &&
-        (!user || user.role.toLowerCase() !== "admin")
-    ) {
-        showPage("studentSection");
-        return;
-    }
-
-    document.querySelectorAll(".page").forEach(page => {
-        page.classList.add("hidden");
-    });
-
-    const selectedPage = document.getElementById(pageId);
-
-    if (selectedPage) {
-        selectedPage.classList.remove("hidden");
-    }
-
-    // Automatically load data when opening a page
-    if (pageId === "profileSection") {
-        loadProfile();
-    }
-
-    if (pageId === "usersSection") {
-        loadUsers();
-    }
-}
-
-// ==============================
-// AUTHENTICATION
-// ==============================
+// ======================================
+// AUTHENTICATION HELPERS
+// ======================================
 
 function getToken() {
-    return localStorage.getItem("token");
+    return localStorage.getItem("seatToken");
 }
 
 function getUser() {
-    return JSON.parse(localStorage.getItem("user") || "null");
+    try {
+        return JSON.parse(localStorage.getItem("seatUser") || "null");
+    } catch {
+        return null;
+    }
 }
 
-function requireLogin() {
-    if (!getToken() || !getUser()) {
-        showPage("loginSection");
-        return false;
-    }
-
-    return true;
+function saveUser(user) {
+    localStorage.setItem("seatUser", JSON.stringify(user));
 }
 
 function logout() {
-    localStorage.removeItem("token");
-    localStorage.removeItem("user");
-    showPage("loginSection");
+    localStorage.removeItem("seatToken");
+    localStorage.removeItem("seatUser");
+    showAuth();
 }
 
-// ==============================
-// LOGIN
-// ==============================
+function showAuth() {
+    authView.classList.remove("hidden");
+    dashboardView.classList.add("hidden");
+    setMode("login");
+}
 
-document.getElementById("loginForm").addEventListener("submit", async function (event) {
+function showDashboard() {
+    authView.classList.add("hidden");
+    dashboardView.classList.remove("hidden");
+}
+
+// ======================================
+// API REQUEST
+// ======================================
+
+async function apiRequest(endpoint, options = {}) {
+    const token = getToken();
+
+    const headers = {
+        "Content-Type": "application/json",
+        ...(options.headers || {})
+    };
+
+    if (token) {
+        headers.Authorization = `Bearer ${token}`;
+    }
+
+    const response = await fetch(`/api${endpoint}`, {
+        ...options,
+        headers
+    });
+
+    const data = await response.json().catch(() => ({}));
+
+    if (!response.ok) {
+        throw new Error(data.message || "Something went wrong.");
+    }
+
+    return data;
+}
+
+// ======================================
+// ALERT MESSAGE
+// ======================================
+
+function showAlert(element, message, type = "error") {
+    if (!element) return;
+
+    element.textContent = message;
+    element.className = `alert alert-${type}`;
+    element.classList.remove("hidden");
+}
+
+function clearAlert(element) {
+    if (!element) return;
+
+    element.textContent = "";
+    element.classList.add("hidden");
+}
+
+// ======================================
+// LOGIN / REGISTER MODE
+// ======================================
+
+function setMode(mode) {
+    const loginTab = document.getElementById("loginTab");
+    const registerTab = document.getElementById("registerTab");
+
+    const heading = document.getElementById("authHeading");
+    const description = document.getElementById("authDescription");
+
+    if (loginForm) {
+        loginForm.classList.toggle("hidden", mode !== "login");
+    }
+
+    if (registerForm) {
+        registerForm.classList.toggle("hidden", mode !== "register");
+    }
+
+    if (loginTab) {
+        loginTab.classList.toggle("active", mode === "login");
+    }
+
+    if (registerTab) {
+        registerTab.classList.toggle("active", mode === "register");
+    }
+
+    if (heading) {
+        heading.textContent =
+            mode === "login" ? "Welcome back!" : "Create Account";
+    }
+
+    if (description) {
+        description.textContent =
+            mode === "login"
+                ? "Please sign in to access your account."
+                : "Register to get started with UTM SE&AT.";
+    }
+
+    clearAlert(alertBox);
+}
+
+document.getElementById("switchToRegister")?.addEventListener("click", () => {
+    setMode("register");
+});
+
+document.getElementById("switchToLogin")?.addEventListener("click", () => {
+    setMode("login");
+});
+
+// ======================================
+// LOGIN
+// ======================================
+
+loginForm?.addEventListener("submit", async function (event) {
     event.preventDefault();
 
-    const email = document.getElementById("loginEmail").value;
+    clearAlert(alertBox);
+
+    const email = document.getElementById("loginEmail").value.trim();
     const password = document.getElementById("loginPassword").value;
-    const message = document.getElementById("loginMessage");
 
     try {
         const data = await apiRequest("/auth/login", {
             method: "POST",
-            body: JSON.stringify({ email, password })
-        });
-
-        localStorage.setItem("token", data.token);
-        localStorage.setItem("user", JSON.stringify(data.user));
-
-        if (data.user.role.toLowerCase() === "admin") {
-            showPage("adminSection");
-        } else {
-            showPage("studentSection");
-        }
-
-    } catch (error) {
-        message.textContent = error.message;
-    }
-});
-
-// ==============================
-// REGISTER
-// ==============================
-
-document.getElementById("registerForm").addEventListener("submit", async function (event) {
-    event.preventDefault();
-
-    const student_id = document.getElementById("registerStudentId").value;
-    const full_name = document.getElementById("registerName").value;
-    const email = document.getElementById("registerEmail").value;
-    const password = document.getElementById("registerPassword").value;
-
-    const message = document.getElementById("registerMessage");
-
-    try {
-        await apiRequest("/auth/register", {
-            method: "POST",
             body: JSON.stringify({
-                student_id,
-                full_name,
                 email,
                 password
             })
         });
 
-        message.textContent = "Registration successful! Please login.";
-        message.style.color = "green";
+        localStorage.setItem("seatToken", data.token);
+        saveUser(data.user);
 
-        document.getElementById("registerForm").reset();
+        await loadDashboard();
 
     } catch (error) {
-        message.textContent = error.message;
-        message.style.color = "red";
+        showAlert(alertBox, error.message);
     }
 });
 
-// ==============================
-// PROFILE
-// ==============================
+// ======================================
+// REGISTER
+// ======================================
 
-async function loadProfile() {
-    if (!requireLogin()) return;
-
-    const message = document.getElementById("profileMessage");
-
-    try {
-        const data = await apiRequest("/profile");
-        const user = data.user;
-
-        document.getElementById("profileStudentId").value =
-            user.student_id || "";
-
-        document.getElementById("profileName").value =
-            user.full_name || "";
-
-        document.getElementById("profileEmail").value =
-            user.email || "";
-
-        message.textContent = "";
-
-    } catch (error) {
-        message.textContent = error.message;
-    }
-}
-
-document.getElementById("profileForm").addEventListener("submit", async function (event) {
+registerForm?.addEventListener("submit", async function (event) {
     event.preventDefault();
 
-    const full_name = document.getElementById("profileName").value;
-    const message = document.getElementById("profileMessage");
+    clearAlert(alertBox);
 
-    try {
-        await apiRequest("/profile", {
-            method: "PUT",
-            body: JSON.stringify({ full_name })
-        });
+    const studentId =
+        document.getElementById("registerStudentId").value.trim();
 
-        // Update saved user information
-        const user = getUser();
+    const fullName =
+        document.getElementById("registerName").value.trim();
 
-        if (user) {
-            user.full_name = full_name;
-            localStorage.setItem("user", JSON.stringify(user));
-        }
+    const email =
+        document.getElementById("registerEmail").value.trim();
 
-        message.textContent = "Profile updated successfully!";
-        message.style.color = "green";
+    const password =
+        document.getElementById("registerPassword").value;
 
-    } catch (error) {
-        message.textContent = error.message;
-        message.style.color = "red";
-    }
-});
+    const confirmPassword =
+        document.getElementById("confirmPassword").value;
 
-// ==============================
-// ADMIN - VIEW USERS
-// ==============================
-
-async function loadUsers() {
-    if (!requireLogin()) return;
-
-    const user = getUser();
-    const userList = document.getElementById("userList");
-
-    if (!user || user.role.toLowerCase() !== "admin") {
-        showPage("studentSection");
+    if (password !== confirmPassword) {
+        showAlert(alertBox, "Passwords do not match.");
         return;
     }
 
     try {
-        userList.innerHTML = "";
+        await apiRequest("/auth/register", {
+            method: "POST",
+            body: JSON.stringify({
+                studentId,
+                fullName,
+                email,
+                password,
+                confirmPassword
+            })
+        });
+
+        registerForm.reset();
+        setMode("login");
+
+        showAlert(
+            alertBox,
+            "Registration successful! Please login.",
+            "success"
+        );
+
+    } catch (error) {
+        showAlert(alertBox, error.message);
+    }
+});
+
+// ======================================
+// LOAD DASHBOARD
+// ======================================
+
+async function loadDashboard() {
+    try {
+        const data = await apiRequest("/profile/me");
+        const user = data.user;
+
+        if (!user) {
+            throw new Error("User information could not be loaded.");
+        }
+
+        saveUser(user);
+        showDashboard();
+
+        const isAdmin = user.role.toLowerCase() === "admin";
+
+        document.getElementById("dashboardName").textContent =
+            user.fullName;
+
+        document.getElementById("dashboardRole").textContent =
+            user.role.toUpperCase();
+
+        document.getElementById("avatarInitials").textContent =
+            user.fullName
+                .split(" ")
+                .map(word => word[0])
+                .join("")
+                .substring(0, 2)
+                .toUpperCase();
+
+        document.getElementById("profileName").value =
+            user.fullName || "";
+
+        document.getElementById("profileEmail").value =
+            user.email || "";
+
+        document.getElementById("profileStudentId").value =
+            user.studentId || "";
+
+        document.getElementById("profileRole").value =
+            user.role || "";
+
+        // Student and Admin dashboard visibility
+        document.getElementById("studentProfileSection")
+            .classList.toggle("hidden", isAdmin);
+
+        document.getElementById("adminSection")
+            .classList.toggle("hidden", !isAdmin);
+
+        document.getElementById("usersSection")
+            .classList.add("hidden");
+
+        document.getElementById("dashboardHeading").textContent =
+            isAdmin ? "Admin Dashboard" : "My Profile";
+
+        // Load users automatically for admin
+        if (isAdmin) {
+            await loadUsers();
+        }
+
+    } catch (error) {
+        logout();
+        showAlert(alertBox, error.message);
+    }
+}
+
+// ======================================
+// UPDATE PROFILE
+// ======================================
+
+profileForm?.addEventListener("submit", async function (event) {
+    event.preventDefault();
+
+    clearAlert(profileAlert);
+
+    const fullName =
+        document.getElementById("profileName").value.trim();
+
+    try {
+        const data = await apiRequest("/profile/me", {
+            method: "PUT",
+            body: JSON.stringify({
+                fullName
+            })
+        });
+
+        if (data.user) {
+            saveUser(data.user);
+        }
+
+        await loadDashboard();
+
+        showAlert(
+            profileAlert,
+            "Profile updated successfully!",
+            "success"
+        );
+
+    } catch (error) {
+        showAlert(profileAlert, error.message);
+    }
+});
+
+// ======================================
+// ADMIN - VIEW USERS
+// ======================================
+
+async function loadUsers() {
+    const user = getUser();
+
+    const userList = document.getElementById("userList");
+
+    if (!user || user.role.toLowerCase() !== "admin") {
+        return;
+    }
+
+    if (!userList) {
+        console.error("User list element was not found.");
+        return;
+    }
+
+    try {
+        userList.innerHTML =
+            '<tr><td colspan="5">Loading users...</td></tr>';
 
         const data = await apiRequest("/admin/users");
         const users = data.users || [];
+
+        userList.innerHTML = "";
 
         if (users.length === 0) {
             userList.innerHTML =
@@ -226,15 +374,15 @@ async function loadUsers() {
             return;
         }
 
-        users.forEach(user => {
+        users.forEach(item => {
             const row = document.createElement("tr");
 
             const values = [
-                user.user_id,
-                user.student_id || "-",
-                user.full_name,
-                user.email,
-                user.role
+                item.userId,
+                item.studentId || "-",
+                item.fullName,
+                item.email,
+                item.role
             ];
 
             values.forEach(value => {
@@ -257,24 +405,41 @@ async function loadUsers() {
 
         row.appendChild(cell);
         userList.appendChild(row);
+
+        console.error("Could not load users:", error);
     }
 }
 
-// ==============================
-// INITIAL PAGE
-// ==============================
+// ======================================
+// ADMIN NAVIGATION
+// ======================================
 
-document.addEventListener("DOMContentLoaded", function () {
-    const user = getUser();
+document.getElementById("viewUsersButton")?.addEventListener("click", async () => {
+    document.getElementById("adminSection").classList.add("hidden");
+    document.getElementById("usersSection").classList.remove("hidden");
 
-    if (!getToken() || !user) {
-        showPage("loginSection");
-        return;
-    }
+    await loadUsers();
+});
 
-    if (user.role.toLowerCase() === "admin") {
-        showPage("adminSection");
+document.getElementById("backToAdminButton")?.addEventListener("click", () => {
+    document.getElementById("usersSection").classList.add("hidden");
+    document.getElementById("adminSection").classList.remove("hidden");
+});
+
+// ======================================
+// LOGOUT
+// ======================================
+
+document.getElementById("logoutButton")?.addEventListener("click", logout);
+
+// ======================================
+// INITIALIZATION
+// ======================================
+
+document.addEventListener("DOMContentLoaded", async function () {
+    if (getToken()) {
+        await loadDashboard();
     } else {
-        showPage("studentSection");
+        showAuth();
     }
 });

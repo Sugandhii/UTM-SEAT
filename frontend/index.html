@@ -4,219 +4,289 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>UTM SE&AT | User Management</title>
-    <link rel="stylesheet" href="css/style.css">
+    <title>UTM SE&AT | Smart Eating & Availability Tracker</title>
+    <link rel="stylesheet" href="/css/style.css">
 </head>
 <body>
 
-    <div class="app-container">
+<div class="app-container">
 
-        <!-- SIDEBAR -->
-        <aside class="sidebar">
-            <div class="logo">
-                <h2>UTM SE&AT</h2>
-                <p>Smart Eating & Availability Tracker</p>
+    <!-- BRANDING SECTION -->
+    <section class="brand-section">
+        <div class="brand-logo">
+            <div class="logo-icon">S</div>
+            <div>
+                <h2>SE&AT</h2>
+                <span>UTM CAMPUS</span>
             </div>
+        </div>
 
-            <nav>
-                <a href="#" class="nav-link active" onclick="showSection('register')">
-                    <span>＋</span> Create Account
-                </a>
-                <a href="#" class="nav-link" onclick="showSection('login')">
-                    <span>↪</span> Login
-                </a>
-                <a href="#" class="nav-link" onclick="showSection('profile')">
-                    <span>♙</span> My Profile
-                </a>
-                <a href="#" class="nav-link" onclick="showSection('admin')">
-                    <span>▤</span> User Management
-                </a>
-                <a href="#" class="nav-link" id="logoutButton">
-                    <span>⇥</span> Logout
-                </a>
-            </nav>
+        <div class="brand-content">
+            <span class="eyebrow">SMART EATING & AVAILABILITY TRACKER</span>
+            <h1>Find your seat.<br><span>Enjoy your day.</span></h1>
+            <p class="description">
+                A smarter and easier way to discover cafeteria
+                seating availability and enjoy your dining
+                experience at UTM.
+            </p>
 
-            <div class="sidebar-footer">
-                <p>UTM Student Portal</p>
-            </div>
-        </aside>
-
-        <!-- MAIN CONTENT -->
-        <main class="main-content">
-
-            <header class="topbar">
-                <div>
-                    <h1>User Management</h1>
-                    <p>Manage your account and access the SE&AT platform.</p>
-                </div>
-                <div class="welcome-text">Welcome to UTM SE&AT</div>
-            </header>
-
-            <!-- DASHBOARD SUMMARY -->
-            <section class="summary-grid">
-                <div class="summary-card">
-                    <p>Platform</p>
-                    <h2>UTM SE&AT</h2>
-                    <span>Smart campus solution</span>
-                </div>
-
-                <div class="summary-card">
-                    <p>Account Access</p>
-                    <h2>Secure</h2>
-                    <span>Authentication system</span>
-                </div>
-
-                <div class="summary-card">
-                    <p>User Role</p>
-                    <h2>Student / Admin</h2>
-                    <span>Role-based access</span>
-                </div>
-            </section>
-
-            <!-- REGISTER -->
-            <section class="content-card" id="registerSection">
-                <div class="card-heading">
+            <div class="features">
+                <div class="feature-item">
+                    <div class="feature-icon">⌖</div>
                     <div>
-                        <h2>Create Account</h2>
-                        <p>Register your UTM student account to get started.</p>
+                        <h4>Smart Seat Booking</h4>
+                        <p>Find and reserve available seats.</p>
                     </div>
-                    <div class="card-icon">＋</div>
                 </div>
 
-                <form id="registerForm">
-                    <div class="form-grid">
-                        <div class="form-group">
-                            <label for="studentId">Student ID</label>
-                            <input type="text" id="studentId"
-                                placeholder="e.g. A24CS4052" required>
-                        </div>
-
-                        <div class="form-group">
-                            <label for="registerName">Full Name</label>
-                            <input type="text" id="registerName"
-                                placeholder="Enter your full name" required>
-                        </div>
-
-                        <div class="form-group">
-                            <label for="registerEmail">Email Address</label>
-                            <input type="email" id="registerEmail"
-                                placeholder="Enter your email" required>
-                        </div>
-
-                        <div class="form-group">
-                            <label for="registerPassword">Password</label>
-                            <input type="password" id="registerPassword"
-                                placeholder="Minimum 8 characters" required>
-                        </div>
+                <div class="feature-item">
+                    <div class="feature-icon">▦</div>
+                    <div>
+                        <h4>Real-Time Availability</h4>
+                        <p>Check cafeteria seating information.</p>
                     </div>
+                </div>
 
-                    <button type="submit" class="primary-button">
+                <div class="feature-item">
+                    <div class="feature-icon">◷</div>
+                    <div>
+                        <h4>Easy Dining Experience</h4>
+                        <p>Make your campus dining easier.</p>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="brand-footer">UNIVERSITI TEKNOLOGI MALAYSIA</div>
+        <div class="decoration decoration-one"></div>
+        <div class="decoration decoration-two"></div>
+    </section>
+
+    <!-- MAIN SECTION -->
+    <main class="main-section">
+
+        <!-- AUTHENTICATION -->
+        <div class="auth-container" id="authView">
+
+            <div class="form-heading">
+                <div class="mobile-logo">
+                    <div class="logo-icon">S</div>
+                    <h2>SE&AT</h2>
+                </div>
+
+                <span class="section-label">WELCOME TO UTM SE&AT</span>
+                <h2 id="authHeading">Welcome back!</h2>
+                <p id="authDescription">
+                    Please sign in to access your account.
+                </p>
+            </div>
+
+            <div hidden>
+                <button id="loginTab" type="button"></button>
+                <button id="registerTab" type="button"></button>
+            </div>
+
+            <div id="alertBox" class="alert hidden"
+                 role="status" aria-live="polite"></div>
+
+            <!-- LOGIN FORM -->
+            <form id="loginForm" class="auth-form">
+                <div class="input-group">
+                    <label for="loginEmail">Email Address</label>
+                    <input type="email" id="loginEmail"
+                           placeholder="Enter your email address"
+                           autocomplete="email" required>
+                </div>
+
+                <div class="input-group">
+                    <label for="loginPassword">Password</label>
+                    <input type="password" id="loginPassword"
+                           placeholder="Enter your password"
+                           autocomplete="current-password" required>
+                </div>
+
+                <button type="submit" class="submit-button">
+                    Sign In <span>→</span>
+                </button>
+
+                <div class="register-prompt">
+                    <p>Don't have an account?</p>
+                    <button type="button" id="switchToRegister"
+                            class="text-button">
                         Create Account
                     </button>
-                </form>
+                </div>
+            </form>
 
-                <p class="switch-text">
-                    Already have an account?
-                    <a href="#" onclick="showSection('login')">Login here</a>
+            <!-- REGISTER FORM -->
+            <form id="registerForm" class="auth-form hidden">
+
+                <div class="input-group">
+                    <label for="registerStudentId">Student ID</label>
+                    <input type="text" id="registerStudentId"
+                           placeholder="Enter your student ID"
+                           minlength="5" maxlength="30" required>
+                </div>
+
+                <div class="input-group">
+                    <label for="registerName">Full Name</label>
+                    <input type="text" id="registerName"
+                           placeholder="Enter your full name"
+                           minlength="2" maxlength="100"
+                           autocomplete="name" required>
+                </div>
+
+                <div class="input-group">
+                    <label for="registerEmail">Email Address</label>
+                    <input type="email" id="registerEmail"
+                           placeholder="Enter your email address"
+                           autocomplete="email" required>
+                </div>
+
+                <div class="input-group">
+                    <label for="registerPassword">Password</label>
+                    <input type="password" id="registerPassword"
+                           placeholder="Minimum 8 characters"
+                           minlength="8" autocomplete="new-password" required>
+                </div>
+
+                <div class="input-group">
+                    <label for="confirmPassword">Confirm Password</label>
+                    <input type="password" id="confirmPassword"
+                           placeholder="Re-enter your password"
+                           minlength="8" autocomplete="new-password" required>
+                </div>
+
+                <button type="submit" class="submit-button">
+                    Create Account <span>→</span>
+                </button>
+
+                <div class="register-prompt">
+                    <p>Already have an account?</p>
+                    <button type="button" id="switchToLogin"
+                            class="text-button">
+                        Sign In
+                    </button>
+                </div>
+
+                <p class="security-note">
+                    New registrations are created as Student accounts.
                 </p>
+            </form>
+
+            <footer class="auth-footer">
+                © 2026 UTM SE&AT. All rights reserved.
+            </footer>
+        </div>
+
+        <!-- DASHBOARD -->
+        <div id="dashboardView" class="dashboard-container hidden">
+
+            <header class="dashboard-header">
+                <div>
+                    <span class="section-label">ACCOUNT OVERVIEW</span>
+                    <h2 id="dashboardHeading">My Profile</h2>
+                    <p>Manage your account information.</p>
+                </div>
+
+                <button type="button" id="logoutButton"
+                        class="logout-button">
+                    Log Out
+                </button>
+            </header>
+
+            <section class="profile-banner">
+                <div class="avatar" id="avatarInitials">U</div>
+                <div>
+                    <span class="profile-caption">WELCOME BACK</span>
+                    <h3 id="dashboardName">User</h3>
+                    <span id="dashboardRole" class="role-chip">STUDENT</span>
+                </div>
             </section>
 
-            <!-- LOGIN -->
-            <section class="content-card" id="loginSection" hidden>
-                <div class="card-heading">
-                    <div>
-                        <h2>Welcome Back</h2>
-                        <p>Login to access your UTM SE&AT account.</p>
-                    </div>
-                    <div class="card-icon">↪</div>
-                </div>
-
-                <form id="loginForm">
-                    <div class="form-grid">
-                        <div class="form-group">
-                            <label for="loginEmail">Email Address</label>
-                            <input type="email" id="loginEmail"
-                                placeholder="Enter your email" required>
-                        </div>
-
-                        <div class="form-group">
-                            <label for="loginPassword">Password</label>
-                            <input type="password" id="loginPassword"
-                                placeholder="Enter your password" required>
-                        </div>
-                    </div>
-
-                    <button type="submit" class="primary-button">Login</button>
-                </form>
-
-                <p class="switch-text">
-                    Don't have an account?
-                    <a href="#" onclick="showSection('register')">Register here</a>
-                </p>
-            </section>
-
-            <!-- PROFILE -->
-            <section class="content-card" id="profileSection" hidden>
-                <div class="card-heading">
-                    <div>
-                        <h2>My Profile</h2>
-                        <p>View and update your account information.</p>
-                    </div>
-                    <div class="card-icon">♙</div>
-                </div>
-
-                <div class="profile-details">
-                    <div class="detail-item">
-                        <span>Student ID</span>
-                        <strong id="profileStudentId">-</strong>
-                    </div>
-                    <div class="detail-item">
-                        <span>Email Address</span>
-                        <strong id="profileEmail">-</strong>
-                    </div>
-                    <div class="detail-item">
-                        <span>Account Role</span>
-                        <strong id="profileRole">-</strong>
-                    </div>
-                </div>
+            <!-- STUDENT PROFILE -->
+            <section id="studentProfileSection" class="profile-card">
+                <span class="section-label">PERSONAL DETAILS</span>
+                <h3>Account Information</h3>
 
                 <form id="profileForm">
-                    <div class="form-group">
-                        <label for="profileName">Full Name</label>
-                        <input type="text" id="profileName"
-                            placeholder="Enter your full name">
+                    <div class="input-group">
+                        <label for="profileStudentId">Student ID</label>
+                        <input type="text" id="profileStudentId" disabled>
                     </div>
 
-                    <button type="submit" class="primary-button">
-                        Update Profile
+                    <div class="input-group">
+                        <label for="profileName">Full Name</label>
+                        <input type="text" id="profileName" required>
+                    </div>
+
+                    <div class="input-group">
+                        <label for="profileEmail">Email Address</label>
+                        <input type="email" id="profileEmail" disabled>
+                    </div>
+
+                    <div class="input-group">
+                        <label for="profileRole">Account Role</label>
+                        <input type="text" id="profileRole" disabled>
+                    </div>
+
+                    <button type="submit" class="submit-button">
+                        Save Changes <span>→</span>
                     </button>
                 </form>
+
+                <div id="profileAlert" class="alert hidden"
+                     role="status" aria-live="polite"></div>
             </section>
 
-            <!-- ADMIN -->
-            <section class="content-card" id="adminSection" hidden>
-                <div class="card-heading">
-                    <div>
-                        <h2>User Management</h2>
-                        <p>View registered users in the system.</p>
-                    </div>
-                    <div class="card-icon">▤</div>
-                </div>
+            <!-- ADMIN DASHBOARD -->
+            <section id="adminSection" class="profile-card hidden">
+                <span class="section-label">ADMINISTRATION</span>
+                <h3>Admin Dashboard</h3>
+                <p>Manage and view registered SE&AT users.</p>
 
-                <div id="userList">
-                    <p class="empty-message">User information will appear here.</p>
-                </div>
+                <button type="button" id="viewUsersButton"
+                        class="submit-button">
+                    View All Users →
+                </button>
             </section>
 
-            <footer class="page-footer">
-                <p>© 2026 UTM SE&AT | Smart Eating & Availability Tracker</p>
-            </footer>
+            <!-- ADMIN USER LIST -->
+            <section id="usersSection" class="profile-card hidden">
+                <span class="section-label">USER MANAGEMENT</span>
+                <h3>Registered Users</h3>
 
-        </main>
-    </div>
+                <div style="overflow-x:auto;">
+                    <table>
+                        <thead>
+                            <tr>
+                                <th>User ID</th>
+                                <th>Student ID</th>
+                                <th>Full Name</th>
+                                <th>Email</th>
+                                <th>Role</th>
+                            </tr>
+                        </thead>
+                        <tbody id="userList">
+                            <tr>
+                                <td colspan="5">Loading users...</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
 
-    <script src="js/api.js"></script>
-    <script src="js/script.js"></script>
+                <button type="button" id="backToAdminButton"
+                        class="text-button">
+                    ← Back to Admin Dashboard
+                </button>
+            </section>
+
+        </div>
+    </main>
+</div>
+
+<script src="/js/api.js"></script>
+<script src="/js/script.js"></script>
 
 </body>
 </html>
